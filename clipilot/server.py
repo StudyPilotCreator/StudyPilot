@@ -386,7 +386,7 @@ def make_clip_title(segments, start: float, end: float) -> str:
 
     if not chosen:
         return "DIESE SZENE"
-    while len(chosen) > 3 and len(" ".join(chosen)) > 42:
+    while len(chosen) > 3 and len(" ".join(chosen)) > 36:
         chosen.pop()
     title = " ".join(chosen).strip(" ,;:-")
     return title.upper() if title else "DIESE SZENE"
@@ -408,7 +408,7 @@ def write_ass(segments, start: float, end: float, title: str, path: Path) -> Non
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         "Style: Subtitle,Arial,42,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,70,70,300,1",
-        "Style: Title,Arial,38,&H00FFFFFF,&H00FFFFFF,&H00101010,&H70000000,-1,0,0,0,100,100,0,0,3,0,0,8,90,90,0,1",
+        "Style: Title,Arial,36,&H00FFFFFF,&H00FFFFFF,&H00101010,&H70000000,-1,0,0,0,100,100,0,0,3,0,0,8,90,90,0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -455,7 +455,6 @@ def write_ass(segments, start: float, end: float, title: str, path: Path) -> Non
     # Each word gets its own short event. The complete phrase stays readable,
     # while the currently spoken word changes to the lime accent colour.
     for group in groups:
-        phrase = " ".join(item["text"] for item in group)
         escaped_words = [ass_escape(item["text"]) for item in group]
         relative_starts = [max(0.0, item["start"] - start) for item in group]
         relative_ends = [max(0.0, item["end"] - start) for item in group]
