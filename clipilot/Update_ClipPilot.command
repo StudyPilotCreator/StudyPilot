@@ -55,7 +55,7 @@ if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[:space:]]ass[[:space
   echo "FEHLER: FFmpeg-full wurde gefunden, aber der ASS-Untertitelfilter fehlt."
   exit 1
 fi
-echo "FFmpeg-Untertitelfilter: verfügbar"
+echo "FFmpeg-ASS-Untertitelfilter: verfügbar"
 echo "Verwendetes FFmpeg: $(command -v ffmpeg)"
 echo ""
 echo "Jetzt ClipPilot mit bash Start_ClipPilot.command neu starten."
