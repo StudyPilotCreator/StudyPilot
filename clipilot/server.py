@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "0.5",
+        "version": "0.6",
         "link_only": True,
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
