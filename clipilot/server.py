@@ -391,6 +391,21 @@ def ffmpeg_sub_path(path: Path) -> str:
     return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
+def inspect_media(path: Path) -> dict:
+    """Read media streams and duration via ffprobe."""
+    probe = subprocess.run(
+        [
+            FFPROBE_BIN or "ffprobe",
+            "-v", "error",
+            "-show_entries", "stream=codec_type,width,height",
+            "-show_entries", "format=duration",
+            "-of", "json", str(path),
+        ],
+        capture_output=True, text=True, check=True,
+    )
+    return json.loads(probe.stdout or "{}")
+
+
 def process_source(source: Path, count: int, duration: int, model_name: str):
     count = max(1, min(10, int(count)))
     duration = max(15, min(90, int(duration)))
@@ -399,14 +414,17 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
     job_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        probe = subprocess.run(
-            [
-                FFPROBE_BIN or "ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "json", str(source),
-            ],
-            capture_output=True, text=True, check=True,
-        )
-        total = float(json.loads(probe.stdout)["format"]["duration"])
+        media_info = inspect_media(source)
+        streams = media_info.get("streams", [])
+        video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
+        if not video_streams:
+            raise HTTPException(
+                422,
+                "Die abgerufene Datei enthält nur Audio und keine Videospur. "
+                "ClipPilot hat sie deshalb nicht als Video-Clip exportiert. "
+                "Bitte denselben Link erneut versuchen oder ein anderes öffentliches Video testen."
+            )
+        total = float(media_info["format"]["duration"])
         if total < 5:
             raise HTTPException(400, "Das Video ist zu kurz.")
         if total > 4 * 60 * 60:
@@ -463,7 +481,9 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
 
             command = [
                 FFMPEG_BIN or "ffmpeg", "-y", "-ss", str(start), "-i", str(source),
-                "-t", str(end - start), "-vf", video_filter,
+                "-t", str(end - start),
+                "-map", "0:v:0", "-map", "0:a?",
+                "-vf", video_filter,
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20",
                 "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
@@ -477,10 +497,21 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
                     "FFmpeg konnte den Clip nicht exportieren. Technische Meldung: "
                     + details[-1800:]
                 )
+            output_info = inspect_media(clip_path)
+            output_streams = output_info.get("streams", [])
+            output_video = [stream for stream in output_streams if stream.get("codec_type") == "video"]
+            if not output_video:
+                clip_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    500,
+                    "Der Export enthält keine Videospur. ClipPilot hat den Clip vorsichtshalber verworfen."
+                )
             results.append({
                 "name": f"Highlight {index}",
                 "duration": round(end - start, 1),
                 "file": f"{job_id}/{clip_name}",
+                "has_video": True,
+                "has_audio": any(stream.get("codec_type") == "audio" for stream in output_streams),
             })
 
         return {
@@ -550,12 +581,36 @@ async def process_link(
         if not candidates:
             raise HTTPException(
                 422,
-                "YouTube konnte das Video nicht bereitstellen. Es kann privat, geschützt, zugangsbeschränkt oder nicht unterstützt sein.",
+                "YouTube konnte keine abspielbare Datei bereitstellen. Der Link kann geschützt oder nicht unterstützt sein.",
             )
 
-        downloaded_video = max(
-            candidates,
-            key=lambda path: (path.suffix.lower() == ".mp4", path.stat().st_size),
+        video_candidates = []
+        for candidate in candidates:
+            try:
+                info = inspect_media(candidate)
+                streams = info.get("streams", [])
+                has_video = any(item.get("codec_type") == "video" for item in streams)
+                if has_video:
+                    has_audio = any(item.get("codec_type") == "audio" for item in streams)
+                    video_candidates.append((candidate, has_audio, info))
+            except Exception:
+                continue
+
+        if not video_candidates:
+            raise HTTPException(
+                422,
+                "YouTube hat nur eine Audiodatei geliefert, aber keinen Videostream. "
+                "ClipPilot kann daraus keinen Bild-Clip erstellen. Bitte später erneut versuchen "
+                "oder einen anderen öffentlich erreichbaren Link testen."
+            )
+
+        downloaded_video, _has_audio, _info = max(
+            video_candidates,
+            key=lambda item: (
+                item[1],
+                item[0].suffix.lower() == ".mp4",
+                item[0].stat().st_size,
+            ),
         )
         return process_source(downloaded_video, count, duration, model)
     except HTTPException:
