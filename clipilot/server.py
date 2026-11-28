@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "0.7",
+        "version": "0.8",
         "link_only": True,
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
@@ -555,9 +555,8 @@ async def process_link(
         import yt_dlp
 
         options = {
-            # yt-dlp's recommended selector: prefer any format with video,
-            # merge audio when needed, otherwise use a combined A/V format.
-            "format": "bestvideo*[height<=1080]+bestaudio/bestvideo*+bestaudio/best[height<=1080]/best",
+            # Prefer a video stream (with or without embedded audio), merge audio if needed.
+            "format": "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
             "format_sort": ["hasvid", "res:1080", "fps", "vcodec", "acodec"],
             "outtmpl": output_template,
             "merge_output_format": "mp4",
@@ -572,62 +571,65 @@ async def process_link(
             "force_ipv4": True,
             "sleep_interval_requests": 1,
         }
-        with yt_dlp.YoutubeDL(options) as downloader:
-            # Inspect the available formats first; never intentionally fetch audio-only.
-            info = downloader.extract_info(youtube_url, download=False)
-            formats = info.get("formats", []) if isinstance(info, dict) else []
-            available_video = [
-                item for item in formats
-                if item.get("vcodec") not in (None, "none")
-                and not item.get("has_drm")
-            ]
-            if not available_video:
-                raise HTTPException(
-                    422,
-                    "YouTube bietet ClipPilot für diesen Link aktuell keine abrufbare Videospur an. "
-                    "Audio ist vorhanden, aber Videoformate fehlen. Bitte später erneut testen oder einen anderen öffentlichen Link verwenden."
-                )
-            print(
-                "[ClipPilot] Verfügbare Videoformate:",
-                ", ".join(
-                    f"{item.get('format_id')}:{item.get('height') or '?'}p:{item.get('ext')}"
-                    for item in sorted(
-                        available_video,
-                        key=lambda item: (item.get("height") or 0, item.get("tbr") or 0),
-                        reverse=True
-                    )[:8]
-                )
-            )
-            downloader.process_ie_result(info, download=True)
 
-        candidates = [
-            path for path in INBOX.glob(temporary_prefix.name + ".*")
-            if path.is_file() and not path.name.endswith(".part")
-        ]
+        # Use yt-dlp's regular Python download flow. Its returned metadata includes
+        # the real final path after a possible video/audio merge.
+        with yt_dlp.YoutubeDL(options) as downloader:
+            downloaded_info = downloader.extract_info(youtube_url, download=True)
+
+        requested = downloaded_info.get("requested_downloads", []) if isinstance(downloaded_info, dict) else []
+        reported_paths = []
+        for item in requested:
+            candidate_path = item.get("filepath") or item.get("_filename")
+            if candidate_path:
+                reported_paths.append(Path(candidate_path))
+        final_path = downloaded_info.get("filepath") if isinstance(downloaded_info, dict) else None
+        if final_path:
+            reported_paths.append(Path(final_path))
+
+        candidates = []
+        seen_paths = set()
+        for candidate in reported_paths + list(INBOX.glob(temporary_prefix.name + ".*")):
+            try:
+                resolved = candidate.expanduser().resolve()
+            except Exception:
+                continue
+            if resolved in seen_paths or not resolved.is_file() or resolved.name.endswith(".part"):
+                continue
+            seen_paths.add(resolved)
+            candidates.append(resolved)
+
         if not candidates:
             raise HTTPException(
                 422,
-                "YouTube konnte keine abspielbare Datei bereitstellen. Der Link kann geschützt oder nicht unterstützt sein.",
+                "yt-dlp meldet keinen fertigen Downloadpfad. Prüfe im Terminal die yt-dlp-Meldungen direkt oberhalb dieses Fehlers."
             )
 
         video_candidates = []
+        probe_errors = []
         for candidate in candidates:
             try:
-                info = inspect_media(candidate)
-                streams = info.get("streams", [])
-                has_video = any(item.get("codec_type") == "video" and not item.get("disposition", {}).get("attached_pic", 0) for item in streams)
+                media_info = inspect_media(candidate)
+                streams = media_info.get("streams", [])
+                has_video = any(
+                    item.get("codec_type") == "video"
+                    and not item.get("disposition", {}).get("attached_pic", 0)
+                    for item in streams
+                )
                 if has_video:
                     has_audio = any(item.get("codec_type") == "audio" for item in streams)
-                    video_candidates.append((candidate, has_audio, info))
-            except Exception:
-                continue
+                    video_candidates.append((candidate, has_audio, media_info))
+                else:
+                    probe_errors.append(f"{candidate.name}: keine Videospur")
+            except Exception as probe_exc:
+                probe_errors.append(f"{candidate.name}: {str(probe_exc)[:180]}")
 
         if not video_candidates:
             raise HTTPException(
                 422,
-                "YouTube hat zwar Videoformate gemeldet, aber ClipPilot hat nach dem Download keine fertige Videodatei gefunden. "
-                "Prüfe im Terminal die Zeilen mit [ClipPilot] und den yt-dlp-Downloadmeldungen. "
-                "Möglicherweise ist das Zusammenführen der Bild- und Tonspur fehlgeschlagen."
+                "yt-dlp hat den Download beendet, aber in den gemeldeten Dateien wurde keine Videospur gefunden. "
+                "Dateien: " + ("; ".join(probe_errors[:6]) or "keine prüfbaren Videodateien") +
+                ". Bitte die yt-dlp-Ausgabe im Terminal prüfen."
             )
 
         downloaded_video, _has_audio, _info = max(
@@ -638,6 +640,7 @@ async def process_link(
                 item[0].stat().st_size,
             ),
         )
+        print(f"[ClipPilot] Verwende Videodatei: {downloaded_video}")
         return process_source(downloaded_video, count, duration, model)
     except HTTPException:
         raise
