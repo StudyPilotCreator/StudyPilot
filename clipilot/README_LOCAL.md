@@ -52,7 +52,7 @@ Optional: Safari → Teilen → Zum Home-Bildschirm, um ClipPilot wie eine App z
 
 ## Verarbeitung und Qualität
 
-- YouTube-Linkabruf über yt-dlp mit Deno als JavaScript-Laufzeit und EJS-Zusatzkomponenten; bevorzugt wird Quellmaterial bis 1080p. Der Downloadpfad wird direkt aus den yt-dlp-Ergebnisdaten ausgelesen, auch nach dem Zusammenführen getrennter Bild- und Tonspuren.
+- YouTube-Linkabruf über yt-dlp mit Deno als JavaScript-Laufzeit und EJS-Zusatzkomponenten; bevorzugt wird Quellmaterial bis 1080p. Der Downloadpfad wird direkt aus den yt-dlp-Ergebnisdaten ausgelesen, auch nach dem Zusammenführen getrennter Bild- und Tonspuren. Das Downloadlimit liegt bei 2 GiB, damit große 1080p-Videospuren nicht vorzeitig abgebrochen werden.
 - Transkription mit faster-whisper und Wort-Zeitstempeln auf dem Mac.
 - Hook-orientierte Highlight-Bewertung: Die ersten Sekunden, Reaktionen, Fragen und Wendungen bekommen zusätzliches Gewicht; die stärkste Auswahl wird als Clip 1 ausgegeben.
 - Kurze, einzeilige Untertitelgruppen mit kleinerer Schrift, dunkler Kontur und unterer Safe-Area-Position.
