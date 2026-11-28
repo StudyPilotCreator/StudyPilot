@@ -130,14 +130,16 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
             )
             subtitles_available = (
                 filters.returncode == 0
-                and re.search(r"\bsubtitles\b", filters.stdout) is not None
+                and re.search(r"\bass\b", filters.stdout) is not None
             )
         except Exception:
             subtitles_available = False
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "0.9",
+        "version": "1.0",
+        "transcription_model": "small",
+        "subtitle_mode": "word-highlight",
         "link_only": True,
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
@@ -300,20 +302,45 @@ def choose_windows(segments, duration: int, count: int, total: float):
     ]
 
 
-def write_srt(segments, start: float, end: float, path: Path) -> None:
-    """Write short, single-line captions from Whisper word-level timestamps."""
+def ass_time(seconds: float) -> str:
+    """Format seconds as ASS H:MM:SS.cc timestamps."""
+    centiseconds = max(0, int(round(seconds * 100)))
+    hours = centiseconds // 360000
+    centiseconds %= 360000
+    minutes = centiseconds // 6000
+    centiseconds %= 6000
+    secs = centiseconds // 100
+    cs = centiseconds % 100
+    return f"{hours}:{minutes:02}:{secs:02}.{cs:02}"
+
+
+def ass_escape(value: str) -> str:
+    """Escape plain transcript text for an ASS subtitle event."""
+    return (
+        str(value).replace("\\", r"\\")
+        .replace("{", r"\{").replace("}", r"\}")
+        .replace("\n", " ").replace("\r", " ")
+    )
+
+
+def clip_words(segments, start: float, end: float):
+    """Return timestamped words, using proportional timing only as a fallback."""
     words = []
     for segment in segments:
         for word in segment.get("words", []):
             token = str(word.get("word", "")).strip()
-            if token:
-                words.append({
-                    "start": float(word["start"]),
-                    "end": float(word["end"]),
-                    "text": token,
-                })
+            if not token:
+                continue
+            try:
+                word_start = float(word["start"])
+                word_end = float(word["end"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if word_end <= word_start:
+                continue
+            words.append({"start": word_start, "end": word_end, "text": token})
 
-    # Compatibility fallback if a model/runtime did not return word timestamps.
+    # Compatibility fallback for engines that do not return word timestamps.
     if not words:
         for segment in segments:
             raw_tokens = segment["text"].split()
@@ -330,62 +357,131 @@ def write_srt(segments, start: float, end: float, path: Path) -> None:
                 })
 
     visible = []
-    for word in words:
+    for word in sorted(words, key=lambda item: (item["start"], item["end"])):
         a = max(start, word["start"])
         b = min(end, word["end"])
         if b <= a:
             continue
         visible.append({"start": a, "end": b, "text": word["text"]})
+    return visible
 
-    lines = []
-    index = 1
+
+def make_clip_title(segments, start: float, end: float) -> str:
+    """Create a short, transcript-grounded title without inventing details."""
+    words = clip_words(segments, start, min(end, start + 12.0))
+    fillers = {"äh", "ähm", "hm", "also", "so", "okay", "ja", "und"}
+    while words and re.sub(r"^[^\w]+|[^\w]+$", "", words[0]["text"].lower()) in fillers:
+        words.pop(0)
+
+    chosen = []
+    for item in words:
+        token = item["text"].strip()
+        if not token:
+            continue
+        chosen.append(token)
+        if re.search(r"[.!?][\"')\]]*$", token) and len(chosen) >= 3:
+            break
+        if len(chosen) >= 7:
+            break
+
+    if not chosen:
+        return "DIESE SZENE"
+    while len(chosen) > 3 and len(" ".join(chosen)) > 42:
+        chosen.pop()
+    title = " ".join(chosen).strip(" ,;:-")
+    return title.upper() if title else "DIESE SZENE"
+
+
+def write_ass(segments, start: float, end: float, title: str, path: Path) -> None:
+    """Write readable single-line captions with exact per-word colour changes."""
+    visible = clip_words(segments, start, end)
+    header = [
+        "[Script Info]",
+        "Title: ClipPilot captions",
+        "ScriptType: v4.00+",
+        "WrapStyle: 2",
+        "ScaledBorderAndShadow: yes",
+        "YCbCr Matrix: TV.709",
+        "PlayResX: 1080",
+        "PlayResY: 1920",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        "Style: Subtitle,Arial,42,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,70,70,300,1",
+        "Style: Title,Arial,38,&H00FFFFFF,&H00FFFFFF,&H00101010,&H70000000,-1,0,0,0,100,100,0,0,3,0,0,8,90,90,0,1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+
+    events = []
+    clean_title = ass_escape(title[:48])
+    if clean_title:
+        events.append(
+            "Dialogue: 1,0:00:00.00,0:00:04.20,Title,,0,0,0,,"
+            + r"{\an8\pos(540,138)\fad(220,280)}" + clean_title
+        )
+
+    groups = []
     current = []
-    current_start = None
-    current_end = None
     current_chars = 0
-    max_chars = 30
-    max_caption_seconds = 2.2
+    max_chars = 31
+    max_caption_seconds = 2.8
 
-    def flush_caption():
-        nonlocal index, current, current_start, current_end, current_chars
-        if not current or current_start is None or current_end is None:
-            return
-        caption = " ".join(item["text"] for item in current).strip()
-        if caption:
-            lines.extend([
-                str(index),
-                f"{srt_time(max(0.0, current_start - start))} --> {srt_time(max(0.05, current_end - start))}",
-                caption,
-                "",
-            ])
-            index += 1
+    def flush_group():
+        nonlocal current, current_chars
+        if current:
+            groups.append(current)
         current = []
-        current_start = None
-        current_end = None
         current_chars = 0
 
     for item in visible:
         token = item["text"]
         proposed_chars = current_chars + (1 if current else 0) + len(token)
-        proposed_duration = item["end"] - (current_start if current_start is not None else item["start"])
-        previous_ends_sentence = bool(current and re.search(r"[.!?][\"')\]]*$", current[-1]["text"]))
-
+        proposed_duration = item["end"] - (current[0]["start"] if current else item["start"])
+        previous_ends_sentence = bool(
+            current and re.search(r"[.!?][\"')\]]*$", current[-1]["text"])
+        )
         if current and (
             proposed_chars > max_chars
             or proposed_duration > max_caption_seconds
             or previous_ends_sentence
         ):
-            flush_caption()
-
-        if not current:
-            current_start = item["start"]
+            flush_group()
         current.append(item)
-        current_end = item["end"]
         current_chars += (1 if current_chars else 0) + len(token)
+    flush_group()
 
-    flush_caption()
-    path.write_text("\n".join(lines), encoding="utf-8")
+    # Each word gets its own short event. The complete phrase stays readable,
+    # while the currently spoken word changes to the lime accent colour.
+    for group in groups:
+        phrase = " ".join(item["text"] for item in group)
+        escaped_words = [ass_escape(item["text"]) for item in group]
+        relative_starts = [max(0.0, item["start"] - start) for item in group]
+        relative_ends = [max(0.0, item["end"] - start) for item in group]
 
+        for index, item in enumerate(group):
+            event_start = relative_starts[index]
+            natural_end = max(event_start + 0.07, relative_ends[index] + 0.16)
+            if index + 1 < len(group):
+                event_end = min(natural_end, relative_starts[index + 1])
+                event_end = max(event_start + 0.06, event_end)
+            else:
+                event_end = natural_end
+
+            pieces = []
+            for word_index, word_text in enumerate(escaped_words):
+                if word_index == index:
+                    pieces.append(r"{\1c&H006CF4A8&}" + word_text + r"{\1c&H00FFFFFF&}")
+                else:
+                    pieces.append(word_text)
+            caption_text = " ".join(pieces)
+            events.append(
+                f"Dialogue: 0,{ass_time(event_start)},{ass_time(event_end)},Subtitle,,0,0,0,,"
+                + r"{\an2\pos(540,1510)}" + caption_text
+            )
+
+    path.write_text("\n".join(header + events) + "\n", encoding="utf-8")
 
 def ffmpeg_sub_path(path: Path) -> str:
     return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
@@ -432,7 +528,14 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
 
         whisper = get_whisper(model_name)
         transcribed, _info = whisper.transcribe(
-            str(source), vad_filter=True, word_timestamps=True
+            str(source),
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 250},
+            word_timestamps=True,
+            beam_size=5,
+            best_of=5,
+            temperature=0.0,
+            condition_on_previous_text=True,
         )
         segments = []
         for item in transcribed:
@@ -462,22 +565,16 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
         for index, (start, end) in enumerate(windows, 1):
             clip_name = f"clip_{index:02d}.mp4"
             clip_path = job_dir / clip_name
-            srt_path = job_dir / f"clip_{index:02d}.srt"
-            write_srt(segments, start, end, srt_path)
+            ass_path = job_dir / f"clip_{index:02d}.ass"
+            clip_title = make_clip_title(segments, start, end)
+            write_ass(segments, start, end, clip_title, ass_path)
 
             video_filter = (
                 "crop='min(iw,ih*9/16)':ih,"
                 "scale=1080:1920:force_original_aspect_ratio=increase,"
                 "crop=1080:1920"
+                f",ass='{ffmpeg_sub_path(ass_path)}'"
             )
-            if srt_path.stat().st_size:
-                video_filter += (
-                    f",subtitles='{ffmpeg_sub_path(srt_path)}':"
-                    "force_style='FontName=Arial,FontSize=30,Bold=1,"
-                    "PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,"
-                    "BorderStyle=1,Outline=2,Shadow=1,Alignment=2,"
-                    "MarginL=90,MarginR=90,MarginV=300,WrapStyle=2'"
-                )
 
             command = [
                 FFMPEG_BIN or "ffmpeg", "-y", "-ss", str(start), "-i", str(source),
@@ -508,6 +605,7 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
                 )
             results.append({
                 "name": f"Highlight {index}",
+                "title": clip_title,
                 "duration": round(end - start, 1),
                 "file": f"{job_id}/{clip_name}",
                 "has_video": True,
