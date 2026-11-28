@@ -30,8 +30,8 @@ echo "YouTube-Engine:"
 deno --version | head -n 1 || true
 echo "FFmpeg: $(command -v ffmpeg)"
 echo "FFmpeg-full: ${FFMPEG_FULL_PREFIX:-nicht gefunden}"
-ffmpeg -hide_banner -filters 2>/dev/null | grep -E '[[:space:]]subtitles[[:space:]]' || {
-  echo "FEHLER: FFmpeg hat keinen Untertitelfilter. Bitte Update_ClipPilot.command erneut ausführen."
+ffmpeg -hide_banner -filters 2>/dev/null | grep -E '[[:space:]]ass[[:space:]]' || {
+  echo "FEHLER: FFmpeg hat keinen ASS-Untertitelfilter. Bitte Update_ClipPilot.command erneut ausführen."
   exit 1
 }
 echo ""
