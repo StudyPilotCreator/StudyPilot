@@ -51,8 +51,8 @@ echo "Update abgeschlossen."
 echo "yt-dlp-Version: $(./.venv/bin/python -m yt_dlp --version)"
 echo "Deno-Version: $(deno --version | head -n 1)"
 echo "FFmpeg-Version: $(ffmpeg -version | head -n 1)"
-if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[:space:]]subtitles[[:space:]]'; then
-  echo "FEHLER: FFmpeg-full wurde gefunden, aber der Untertitelfilter fehlt."
+if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[:space:]]ass[[:space:]]'; then
+  echo "FEHLER: FFmpeg-full wurde gefunden, aber der ASS-Untertitelfilter fehlt."
   exit 1
 fi
 echo "FFmpeg-Untertitelfilter: verfügbar"
