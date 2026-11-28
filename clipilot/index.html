@@ -92,9 +92,11 @@ $("go").addEventListener("click",async()=>{
   clips.forEach((clip,index)=>{
    const card=document.createElement("div");card.className="result";
    const title=document.createElement("b");title.textContent=(clip.name||"Highlight "+(index+1))+" · "+clip.duration+" s";
-   const meta=document.createElement("small");meta.textContent="9:16-Hochkantclip mit Untertiteln";
-   const link=document.createElement("a");link.textContent="MP4 ansehen / speichern ↗";link.href=API+"/api/download/"+String(clip.file).split("/").map(encodeURIComponent).join("/");link.target="_blank";link.rel="noopener";
-   card.append(title,meta,link);$("results").appendChild(card);
+   const meta=document.createElement("small");meta.textContent="9:16-Hochkantclip · Bild"+(clip.has_audio?" + Ton":" · ohne Ton");
+   const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.style.width="100%";video.style.maxHeight="540px";video.style.borderRadius="10px";video.style.background="#000";video.style.display="block";video.style.margin="10px 0";
+   video.src=API+"/api/download/"+String(clip.file).split("/").map(encodeURIComponent).join("/");
+   const link=document.createElement("a");link.textContent="MP4 speichern ↗";link.href=video.src;link.download=String(clip.name||"Clip")+".mp4";
+   card.append(title,meta,video,link);$("results").appendChild(card);
   });
   setStatus("Fertig! "+clips.length+" Clip(s) wurden erstellt.");
  }catch(error){setStatus("Fehler: "+error.message,true)}
