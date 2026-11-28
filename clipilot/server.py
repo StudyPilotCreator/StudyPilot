@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "0.8",
+        "version": "0.9",
         "link_only": True,
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
@@ -563,7 +563,9 @@ async def process_link(
             "quiet": False,
             "no_warnings": False,
             "noplaylist": True,
-            "max_filesize": 500 * 1024 * 1024,
+            # Allow larger high-quality 1080p video streams; the former 500 MiB cap
+            # aborted the video while yt-dlp continued downloading the smaller audio stream.
+            "max_filesize": 2 * 1024 * 1024 * 1024,
             "socket_timeout": 60,
             "retries": 10,
             "fragment_retries": 10,
