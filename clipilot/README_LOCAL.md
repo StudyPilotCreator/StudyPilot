@@ -57,7 +57,7 @@ Optional: Safari → Teilen → Zum Home-Bildschirm, um ClipPilot wie eine App z
 - Wortgenaue, eingebrannte ASS-Untertitel: Die vollständige kurze Textzeile bleibt lesbar; das gerade gesprochene Wort wird zeitlich passend grün hervorgehoben. Die Zeilen bleiben einzeilig und werden nach Zeichenlänge und Sprechtempo gruppiert.
 - Ein kurzer Titel wird aus den tatsächlich erkannten ersten Worten des Clips abgeleitet und für etwa vier Sekunden oben mittig in einer dezenten Fläche eingeblendet. Er sitzt in einer oberen Safe-Area; eine zuverlässige automatische Gesichtserkennung zur individuellen Umpositionierung ist nicht enthalten.
 - Hook-orientierte Highlight-Bewertung: Die ersten Sekunden, Reaktionen, Fragen und Wendungen bekommen zusätzliches Gewicht; die stärkste Auswahl wird als Clip 1 ausgegeben.
-- Kurze, einzeilige Untertitelgruppen mit kleinerer Schrift, dunkler Kontur und unterer Safe-Area-Position.
+- Dezente Titelposition am oberen Bildrand und Untertitel im unteren Safe-Bereich; die beiden Textelemente erhalten getrennte Bildbereiche.
 - 9:16-MP4-Export mit höherer H.264-Bildqualität (CRF 20, medium) und 160-kbit/s-Audio.
 - Standardauswahl: 3 Clips mit je 45 Sekunden.
 
