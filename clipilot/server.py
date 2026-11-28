@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "0.6",
+        "version": "0.7",
         "link_only": True,
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
@@ -555,16 +555,17 @@ async def process_link(
         import yt_dlp
 
         options = {
-            "format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+            # yt-dlp's recommended selector: prefer any format with video,
+            # merge audio when needed, otherwise use a combined A/V format.
+            "format": "bestvideo*[height<=1080]+bestaudio/bestvideo*+bestaudio/best[height<=1080]/best",
+            "format_sort": ["hasvid", "res:1080", "fps", "vcodec", "acodec"],
             "outtmpl": output_template,
             "merge_output_format": "mp4",
-            "quiet": True,
-            "no_warnings": True,
+            "quiet": False,
+            "no_warnings": False,
             "noplaylist": True,
             "max_filesize": 500 * 1024 * 1024,
             "socket_timeout": 60,
-            # Googlevideo delivery hosts can have temporary DNS/network failures.
-            # Retry more generously and prefer IPv4 on networks with unreliable IPv6 routing.
             "retries": 10,
             "fragment_retries": 10,
             "extractor_retries": 5,
@@ -572,7 +573,32 @@ async def process_link(
             "sleep_interval_requests": 1,
         }
         with yt_dlp.YoutubeDL(options) as downloader:
-            downloader.download([youtube_url])
+            # Inspect the available formats first; never intentionally fetch audio-only.
+            info = downloader.extract_info(youtube_url, download=False)
+            formats = info.get("formats", []) if isinstance(info, dict) else []
+            available_video = [
+                item for item in formats
+                if item.get("vcodec") not in (None, "none")
+                and not item.get("has_drm")
+            ]
+            if not available_video:
+                raise HTTPException(
+                    422,
+                    "YouTube bietet ClipPilot für diesen Link aktuell keine abrufbare Videospur an. "
+                    "Audio ist vorhanden, aber Videoformate fehlen. Bitte später erneut testen oder einen anderen öffentlichen Link verwenden."
+                )
+            print(
+                "[ClipPilot] Verfügbare Videoformate:",
+                ", ".join(
+                    f"{item.get('format_id')}:{item.get('height') or '?'}p:{item.get('ext')}"
+                    for item in sorted(
+                        available_video,
+                        key=lambda item: (item.get("height") or 0, item.get("tbr") or 0),
+                        reverse=True
+                    )[:8]
+                )
+            )
+            downloader.process_ie_result(info, download=True)
 
         candidates = [
             path for path in INBOX.glob(temporary_prefix.name + ".*")
@@ -599,9 +625,9 @@ async def process_link(
         if not video_candidates:
             raise HTTPException(
                 422,
-                "YouTube hat nur eine Audiodatei geliefert, aber keinen Videostream. "
-                "ClipPilot kann daraus keinen Bild-Clip erstellen. Bitte später erneut versuchen "
-                "oder einen anderen öffentlich erreichbaren Link testen."
+                "YouTube hat zwar Videoformate gemeldet, aber ClipPilot hat nach dem Download keine fertige Videodatei gefunden. "
+                "Prüfe im Terminal die Zeilen mit [ClipPilot] und den yt-dlp-Downloadmeldungen. "
+                "Möglicherweise ist das Zusammenführen der Bild- und Tonspur fehlgeschlagen."
             )
 
         downloaded_video, _has_audio, _info = max(
