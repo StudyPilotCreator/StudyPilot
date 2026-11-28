@@ -397,7 +397,7 @@ def inspect_media(path: Path) -> dict:
         [
             FFPROBE_BIN or "ffprobe",
             "-v", "error",
-            "-show_entries", "stream=codec_type,width,height",
+            "-show_entries", "stream=codec_type,width,height:stream_disposition=attached_pic",
             "-show_entries", "format=duration",
             "-of", "json", str(path),
         ],
@@ -416,7 +416,7 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
     try:
         media_info = inspect_media(source)
         streams = media_info.get("streams", [])
-        video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
+        video_streams = [stream for stream in streams if stream.get("codec_type") == "video" and not stream.get("disposition", {}).get("attached_pic", 0)]
         if not video_streams:
             raise HTTPException(
                 422,
@@ -499,7 +499,7 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
                 )
             output_info = inspect_media(clip_path)
             output_streams = output_info.get("streams", [])
-            output_video = [stream for stream in output_streams if stream.get("codec_type") == "video"]
+            output_video = [stream for stream in output_streams if stream.get("codec_type") == "video" and not stream.get("disposition", {}).get("attached_pic", 0)]
             if not output_video:
                 clip_path.unlink(missing_ok=True)
                 raise HTTPException(
@@ -589,7 +589,7 @@ async def process_link(
             try:
                 info = inspect_media(candidate)
                 streams = info.get("streams", [])
-                has_video = any(item.get("codec_type") == "video" for item in streams)
+                has_video = any(item.get("codec_type") == "video" and not item.get("disposition", {}).get("attached_pic", 0) for item in streams)
                 if has_video:
                     has_audio = any(item.get("codec_type") == "audio" for item in streams)
                     video_candidates.append((candidate, has_audio, info))
