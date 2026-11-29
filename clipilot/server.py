@@ -137,7 +137,8 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.1",
+        "version": "1.2",
+        "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
         "link_only": True,
@@ -408,31 +409,180 @@ def clip_words(segments, start: float, end: float):
     return visible
 
 
-def make_clip_title(segments, start: float, end: float) -> str:
-    """Create a short, transcript-grounded title without inventing details."""
-    words = clip_words(segments, start, min(end, start + 12.0))
-    fillers = {"äh", "ähm", "hm", "also", "so", "okay", "ja", "und"}
-    while words and re.sub(r"^[^\w]+|[^\w]+$", "", words[0]["text"].lower()) in fillers:
+def detect_title_language(segments, reported_language: Optional[str] = None) -> str:
+    """Choose German or English for title phrasing, respecting Whisper's language detection."""
+    text = " ".join(
+        item.get("text", "") for item in segments
+    ).lower()
+    tokens = re.findall(r"\b[\w']+\b", text)
+
+    german_markers = {
+        "der", "die", "das", "und", "ist", "ich", "nicht", "aber", "weil",
+        "mit", "auf", "eine", "ein", "was", "wie", "warum", "doch", "dann",
+        "heute", "wirklich", "haben", "hat", "einen", "einer", "für",
+    }
+    english_markers = {
+        "the", "and", "is", "are", "was", "were", "i", "you", "not", "but",
+        "because", "with", "on", "what", "how", "why", "then", "this",
+        "that", "have", "has", "for", "they", "he", "she",
+    }
+    german_score = sum(token in german_markers for token in tokens)
+    english_score = sum(token in english_markers for token in tokens)
+
+    # Clip-level wording can differ from the language of the full source video.
+    if german_score >= english_score + 2:
+        return "de"
+    if english_score >= german_score + 2:
+        return "en"
+    if reported_language in ("de", "en"):
+        return reported_language
+    return "de" if german_score > english_score else "en"
+
+
+def _clean_title_candidate(value: str, language: str) -> str:
+    """Clean transcript fragments while keeping the speaker's original language."""
+    candidate = re.sub(r"\s+", " ", (value or "")).strip(" \t\r\n-–—,;:")
+    filler_starts = (
+        {"äh", "ähm", "also", "okay", "ja", "so", "naja", "genau", "und"}
+        if language == "de"
+        else {"um", "uh", "well", "okay", "so", "yeah", "and", "basically"}
+    )
+    words = candidate.split()
+    while words and re.sub(r"^[^\w]+|[^\w]+$", "", words[0].lower()) in filler_starts:
         words.pop(0)
+    candidate = " ".join(words).strip(" ,;:-")
+    if len(candidate) > 40:
+        shortened = []
+        for word in candidate.split():
+            proposal = " ".join(shortened + [word])
+            if len(proposal) > 37:
+                break
+            shortened.append(word)
+        candidate = " ".join(shortened).rstrip(" ,;:-")
+    if candidate:
+        candidate = candidate[0].upper() + candidate[1:]
+    return candidate
 
-    chosen = []
-    for item in words:
-        token = item["text"].strip()
-        if not token:
+
+def make_clip_title(
+    segments, start: float, end: float, reported_language: Optional[str] = None
+) -> str:
+    """Make a short, natural DE/EN title from the clip's strongest transcript idea."""
+    clip_segments = [
+        item for item in segments
+        if item["start"] < end and item["end"] > start and item.get("text", "").strip()
+    ]
+    if not clip_segments:
+        return "Dieser Moment" if reported_language == "de" else "That moment"
+
+    language = detect_title_language(clip_segments, reported_language)
+    transcript = " ".join(item["text"].strip() for item in clip_segments)
+    lower = transcript.lower()
+
+    # Only use a playful hook when the transcript itself contains a clear cue.
+    awkward_cues = (
+        ["peinlich", "unangenehm", "fremdscham", "cringe", "blamiert", "awkward", "embarrassing"]
+        if language == "de"
+        else ["awkward", "embarrassing", "cringe", "humiliating", "uncomfortable"]
+    )
+    fail_cues = (
+        ["schief", "fehler", "kaputt", "verloren", "abgestürzt", "misslungen", "falsch", "daneben"]
+        if language == "de"
+        else ["failed", "fail", "mistake", "broke", "crashed", "lost", "wrong", "messed up"]
+    )
+    reveal_cues = (
+        ["geheimnis", "wahrheit", "entlarvt", "herausgefunden", "stellt sich heraus", "in wirklichkeit"]
+        if language == "de"
+        else ["secret", "truth", "revealed", "exposed", "turns out", "actually"]
+    )
+    surprise_cues = (
+        ["unerwartet", "plötzlich", "niemand", "unglaublich", "damit hat", "nicht gerechnet"]
+        if language == "de"
+        else ["unexpected", "suddenly", "nobody", "no one", "unbelievable", "never expected"]
+    )
+    humor_cues = (
+        ["lustig", "lachen", "gelacht", "witz", "haha", "absurd"]
+        if language == "de"
+        else ["funny", "laugh", "laughed", "joke", "haha", "hilarious"]
+    )
+
+    def has_cue(cues) -> bool:
+        return any(cue in lower for cue in cues)
+
+    if has_cue(awkward_cues):
+        return "Das wurde unangenehm" if language == "de" else "That got awkward"
+    if has_cue(fail_cues):
+        return "Das ging nach hinten los" if language == "de" else "That went sideways"
+    if has_cue(reveal_cues):
+        return "Die Wahrheit kommt raus" if language == "de" else "The truth comes out"
+    if has_cue(surprise_cues) and has_cue(humor_cues):
+        return "Damit hat keiner gerechnet" if language == "de" else "Nobody saw that coming"
+    if has_cue(humor_cues):
+        return "Das war so nicht geplant" if language == "de" else "That was not the plan"
+    if has_cue(surprise_cues):
+        return "Damit hat keiner gerechnet" if language == "de" else "Nobody saw that coming"
+
+    # Find the most self-contained, informative sentence across the whole clip,
+    # rather than blindly copying the first few spoken words.
+    raw_candidates = []
+    for item in clip_segments:
+        for sentence in re.split(r"(?<=[.!?])\s+", item["text"].strip()):
+            sentence = re.sub(r"\s+", " ", sentence).strip(" -–—,;:")
+            if sentence:
+                raw_candidates.append(sentence)
+
+    # If Whisper emitted fragments without punctuation, combine adjacent segments
+    # into usable phrase candidates as a second pass.
+    if len(raw_candidates) <= 1:
+        for index in range(len(clip_segments)):
+            combined = []
+            for item in clip_segments[index:index + 3]:
+                combined.append(item["text"].strip())
+                candidate = " ".join(combined)
+                if len(candidate.split()) >= 5:
+                    raw_candidates.append(candidate)
+                    break
+
+    stopwords = (
+        {"der", "die", "das", "und", "oder", "aber", "ich", "du", "er", "sie", "es",
+         "wir", "ihr", "ist", "sind", "war", "waren", "ein", "eine", "einer", "einen",
+         "mit", "zu", "von", "im", "in", "am", "an", "auf", "für", "dass", "weil",
+         "also", "dann", "ja", "nein", "halt", "man", "noch", "schon", "wie", "was"}
+        if language == "de"
+        else {"the", "a", "an", "and", "or", "but", "i", "you", "he", "she", "it",
+              "we", "they", "is", "are", "was", "were", "to", "of", "in", "on",
+              "for", "that", "this", "with", "so", "then", "just", "really"}
+    )
+
+    scored = []
+    for candidate in raw_candidates:
+        cleaned = _clean_title_candidate(candidate, language)
+        words = re.findall(r"\b[\w']+\b", cleaned)
+        if not (4 <= len(words) <= 16):
             continue
-        chosen.append(token)
-        if re.search(r"[.!?][\"')\]]*$", token) and len(chosen) >= 3:
-            break
-        if len(chosen) >= 5:
-            break
+        content_words = [word for word in words if word.lower() not in stopwords]
+        if len(content_words) < 2:
+            continue
+        diversity = len(set(word.lower() for word in content_words)) / max(1, len(content_words))
+        score = (
+            min(len(words), 10) * 1.1
+            + diversity * 4.0
+            + (2.0 if re.search(r"[.!?]$", candidate) else 0.0)
+            + (2.0 if "?" in candidate or "!" in candidate else 0.0)
+        )
+        if words[0].lower() in stopwords and len(words) < 7:
+            score -= 2.0
+        scored.append((score, cleaned))
 
-    if not chosen:
-        return "DIESE SZENE"
-    while len(chosen) > 2 and len(" ".join(chosen)) > 29:
-        chosen.pop()
-    title = " ".join(chosen).strip(" ,;:-")
-    return title.upper() if title else "DIESE SZENE"
+    if scored:
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return scored[0][1]
 
+    # Last-resort fallback: use a short real phrase from the transcript, never invent a topic.
+    words = clip_words(clip_segments, start, end)
+    fallback = " ".join(item["text"] for item in words[:7])
+    title = _clean_title_candidate(fallback, language)
+    return title or ("Dieser Moment" if language == "de" else "That moment")
 
 def write_ass(segments, start: float, end: float, title: str, path: Path) -> None:
     """Write readable single-line captions with exact per-word colour changes."""
@@ -568,7 +718,7 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
             raise HTTPException(413, "Das Video ist länger als vier Stunden. Bitte einen kürzeren Link verwenden.")
 
         whisper = get_whisper(model_name)
-        transcribed, _info = whisper.transcribe(
+        transcribed, transcription_info = whisper.transcribe(
             str(source),
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 250},
@@ -607,7 +757,10 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
             clip_name = f"clip_{index:02d}.mp4"
             clip_path = job_dir / clip_name
             ass_path = job_dir / f"clip_{index:02d}.ass"
-            clip_title = make_clip_title(segments, start, end)
+            clip_title = make_clip_title(
+                segments, start, end,
+                getattr(transcription_info, "language", None),
+            )
             write_ass(segments, start, end, clip_title, ass_path)
 
             video_filter = (
