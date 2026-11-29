@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.2",
+        "version": "1.3",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
@@ -714,8 +714,8 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
         total = float(media_info["format"]["duration"])
         if total < 5:
             raise HTTPException(400, "Das Video ist zu kurz.")
-        if total > 4 * 60 * 60:
-            raise HTTPException(413, "Das Video ist länger als vier Stunden. Bitte einen kürzeren Link verwenden.")
+        # No application-imposed maximum source duration. Very long videos can
+        # take substantially longer to transcribe and require adequate disk space.
 
         whisper = get_whisper(model_name)
         transcribed, transcription_info = whisper.transcribe(
