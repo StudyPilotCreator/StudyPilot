@@ -137,7 +137,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.0",
+        "version": "1.1",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
         "link_only": True,
@@ -175,7 +175,7 @@ def srt_time(seconds: float) -> str:
 
 
 def score_window(segments, start: float, end: float) -> float:
-    """Rank a window and give extra weight to an engaging first few seconds."""
+    """Rank clips using hook strength, story value, speech density and clean boundaries."""
     selected = [s for s in segments if s["start"] < end and s["end"] > start]
     if not selected:
         return -100.0
@@ -183,39 +183,44 @@ def score_window(segments, start: float, end: float) -> float:
     text = " ".join(s["text"] for s in selected).lower()
     words = re.findall(r"\b[\w']+\b", text)
     word_count = len(words)
+    duration = max(1.0, end - start)
+
     speech_seconds = sum(
         max(0.0, min(end, s["end"]) - max(start, s["start"])) for s in selected
     )
-    speech_ratio = min(1.0, speech_seconds / max(1.0, end - start))
+    speech_ratio = min(1.0, speech_seconds / duration)
 
     cues = {
         "reaction": [
             "wow", "wtf", "oh my god", "no way", "holy", "unglaublich",
             "krass", "geisteskrank", "niemals", "ernsthaft", "unfassbar",
+            "was zur hölle", "das gibt's doch nicht",
         ],
         "emotion": [
             "ich liebe", "ich hasse", "verdammt", "geil", "crazy",
-            "wild", "brutal", "absurd", "unglaublich",
+            "wild", "brutal", "absurd", "unglaublich", "schockiert",
+            "ich kann nicht glauben",
         ],
         "turning": [
             "aber dann", "plötzlich", "auf einmal", "doch dann",
             "am ende", "actually", "finally", "suddenly", "turns out",
+            "bis plötzlich", "das problem war",
         ],
         "reveal": [
             "das problem", "der grund", "die lösung", "geheimnis",
-            "here's why", "deshalb", "darum", "because",
+            "here's why", "deshalb", "darum", "because", "die wahrheit",
+            "was wirklich passiert",
         ],
     }
-    weights = {"reaction": 3.2, "emotion": 2.2, "turning": 2.5, "reveal": 2.0}
+    weights = {"reaction": 3.6, "emotion": 2.8, "turning": 3.0, "reveal": 2.8}
     cue_score = 0.0
     for category, phrases in cues.items():
         matches = sum(text.count(phrase) for phrase in phrases)
-        cue_score += min(4, matches) * weights[category]
+        cue_score += min(3, matches) * weights[category]
 
-    # A short-form clip should open with a compelling line, not warm-up or silence.
-    hook_end = min(end, start + 5.0)
+    opening_end = min(end, start + 6.0)
     opening_segments = [
-        s for s in selected if s["start"] < hook_end and s["end"] > start
+        s for s in selected if s["start"] < opening_end and s["end"] > start
     ]
     opening_text = " ".join(s["text"] for s in opening_segments).lower()
     opening_words = re.findall(r"\b[\w']+\b", opening_text)
@@ -224,34 +229,69 @@ def score_window(segments, start: float, end: float) -> float:
         "you won't believe", "you will not believe", "here's why",
         "wusstest du", "du glaubst nicht", "schau dir", "warte bis",
         "das ist", "warum", "wie kann", "unglaublich", "niemals",
-        "krass", "was passiert",
+        "krass", "was passiert", "stell dir vor", "das wirst du nicht",
+        "der grund", "die wahrheit", "niemand hätte gedacht",
+        "you have to see", "this is why", "i never expected",
     ]
-    hook_score = min(10.0, sum(opening_text.count(p) for p in hook_phrases) * 2.5)
-    if len(opening_words) >= 8:
-        hook_score += 3.0
-    elif len(opening_words) <= 2:
-        hook_score -= 3.0
+    hook_matches = sum(opening_text.count(phrase) for phrase in hook_phrases)
+    hook_score = min(13.0, hook_matches * 3.0)
+    if 7 <= len(opening_words) <= 24:
+        hook_score += 4.0
+    elif len(opening_words) < 4:
+        hook_score -= 4.0
     if "?" in opening_text or "!" in opening_text:
-        hook_score += 2.0
-    if opening_segments:
-        opening_delay = max(0.0, opening_segments[0]["start"] - start)
-        hook_score -= min(5.0, opening_delay * 2.5)
+        hook_score += 2.5
 
-    punctuation = sum(s["text"].count("!") + 0.6 * s["text"].count("?") for s in selected)
-    sentence_starts = sum(1 for s in selected if s["text"].strip())
-    density = min(12.0, word_count / max(1.0, end - start) * 20.0)
-    coverage = speech_ratio * 10.0
-    length_quality = min(8.0, word_count / 7.0)
-    punctuation_score = min(5.0, punctuation * 0.7)
-    fragmentation_penalty = max(0, sentence_starts - word_count / 8.0) * 0.25
-    sparse_penalty = 6.0 if word_count < 8 else (2.5 if word_count < 18 else 0.0)
+    # Penalize generic intros, self-promotion and sponsor reads in the opening.
+    weak_openers = [
+        "hallo leute", "willkommen zurück", "willkommen auf meinem kanal",
+        "hey guys", "hello everyone", "in diesem video", "heute schauen wir",
+        "heute zeige ich euch", "abonnier meinen kanal", "lasst ein like da",
+        "don't forget to subscribe", "like and subscribe", "sponsored by",
+        "dieses video wird präsentiert",
+    ]
+    intro_penalty = min(12.0, sum(opening_text.count(p) for p in weak_openers) * 4.0)
+
+    # Reward a clip that gets into speech quickly and does not begin mid-sentence.
+    first_segment = selected[0]
+    opening_delay = max(0.0, first_segment["start"] - start)
+    opening_penalty = min(7.0, opening_delay * 3.0)
+    starts_mid_segment = first_segment["start"] < start - 0.35
+    cut_in_penalty = 4.5 if starts_mid_segment else 0.0
+    first_text = first_segment["text"].strip()
+    if starts_mid_segment and first_text and first_text[:1].islower():
+        cut_in_penalty += 2.0
+
+    last_segment = selected[-1]
+    ending_gap = max(0.0, end - last_segment["end"])
+    ending_penalty = min(5.0, max(0.0, ending_gap - 1.2) * 1.4)
+    last_text = last_segment["text"].strip()
+    ending_bonus = 2.0 if re.search(r"[.!?][\"')\]]*$", last_text) else 0.0
+
+    punctuation = sum(
+        s["text"].count("!") + 0.8 * s["text"].count("?") for s in selected
+    )
+    question_score = min(5.0, punctuation * 0.65)
+    density = min(13.0, word_count / duration * 3.6)
+    coverage = speech_ratio * 12.0
+    length_quality = min(8.0, word_count / 11.0)
     diversity = min(4.0, len(set(words)) / max(1, word_count) * 12.0)
 
-    return (
-        density + coverage + length_quality + cue_score + punctuation_score
-        + diversity + hook_score - fragmentation_penalty - sparse_penalty
+    contrast_words = (
+        "aber", "doch", "trotzdem", "obwohl", "however", "but", "although",
+        "instead", "despite", "instead of",
     )
+    story_turn_score = min(5.0, sum(text.count(term) for term in contrast_words) * 1.1)
+    number_score = 1.5 if re.search(r"\b\d+(?:[.,]\d+)?\b", text) else 0.0
+    fragmentation_penalty = max(0, len(selected) - word_count / 9.0) * 0.3
+    sparse_penalty = 7.0 if word_count < 8 else (3.0 if word_count < 18 else 0.0)
 
+    return (
+        density + coverage + length_quality + cue_score + question_score
+        + diversity + hook_score + ending_bonus + story_turn_score + number_score
+        - intro_penalty - opening_penalty - cut_in_penalty - ending_penalty
+        - fragmentation_penalty - sparse_penalty
+    )
 
 def choose_windows(segments, duration: int, count: int, total: float):
     if not segments:
@@ -260,7 +300,9 @@ def choose_windows(segments, duration: int, count: int, total: float):
     count = max(1, min(10, int(count)))
     max_start = max(0.0, total - duration)
 
-    step = max(5, min(12, duration // 5))
+    # Search more densely than before so strong moments between coarse scan points
+    # are less likely to be missed, while keeping processing cost practical.
+    step = max(5, min(9, duration // 8))
     starts = {0.0, float(max_start)}
     cursor = 0.0
     while cursor <= max_start:
@@ -270,7 +312,7 @@ def choose_windows(segments, duration: int, count: int, total: float):
     # Place candidates just before transcript sentence/phrase starts so the clip
     # does not begin in the middle of a spoken word.
     for segment in segments:
-        for offset in (-0.4, 0.0, -2.0, -5.0, -9.0):
+        for offset in (-0.6, -1.5, -3.5, -6.5, -9.0):
             candidate = max(0.0, min(max_start, float(segment["start"]) + offset))
             starts.add(round(candidate, 2))
 
@@ -381,12 +423,12 @@ def make_clip_title(segments, start: float, end: float) -> str:
         chosen.append(token)
         if re.search(r"[.!?][\"')\]]*$", token) and len(chosen) >= 3:
             break
-        if len(chosen) >= 7:
+        if len(chosen) >= 5:
             break
 
     if not chosen:
         return "DIESE SZENE"
-    while len(chosen) > 3 and len(" ".join(chosen)) > 36:
+    while len(chosen) > 2 and len(" ".join(chosen)) > 29:
         chosen.pop()
     title = " ".join(chosen).strip(" ,;:-")
     return title.upper() if title else "DIESE SZENE"
@@ -408,7 +450,7 @@ def write_ass(segments, start: float, end: float, title: str, path: Path) -> Non
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         "Style: Subtitle,Arial,42,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,70,70,300,1",
-        "Style: Title,Arial,36,&H00FFFFFF,&H00FFFFFF,&H00101010,&H70000000,-1,0,0,0,100,100,0,0,3,0,0,8,90,90,0,1",
+        "Style: Title,Arial,52,&H00000000,&H00000000,&H00000000,&H106CF4A8,-1,0,0,0,100,100,0,0,3,0,0,8,90,90,0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -419,7 +461,7 @@ def write_ass(segments, start: float, end: float, title: str, path: Path) -> Non
     if clean_title:
         events.append(
             "Dialogue: 1,0:00:00.00,0:00:04.20,Title,,0,0,0,,"
-            + r"{\an8\pos(540,138)\fad(220,280)}" + clean_title
+            + r"{\an8\pos(540,162)\fad(220,280)}" + clean_title
         )
 
     groups = []
@@ -660,9 +702,8 @@ async def process_link(
             "quiet": False,
             "no_warnings": False,
             "noplaylist": True,
-            # Allow larger high-quality 1080p video streams; the former 500 MiB cap
-            # aborted the video while yt-dlp continued downloading the smaller audio stream.
-            "max_filesize": 2 * 1024 * 1024 * 1024,
+            # No application-imposed maximum file size. Actual downloads remain
+            # limited by available disk space, network stability and source availability.
             "socket_timeout": 60,
             "retries": 10,
             "fragment_retries": 10,
