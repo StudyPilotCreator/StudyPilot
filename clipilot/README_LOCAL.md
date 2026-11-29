@@ -52,14 +52,14 @@ Optional: Safari → Teilen → Zum Home-Bildschirm, um ClipPilot wie eine App z
 
 ## Verarbeitung und Qualität
 
-- YouTube-Linkabruf über yt-dlp mit Deno als JavaScript-Laufzeit und EJS-Zusatzkomponenten; bevorzugt wird Quellmaterial bis 1080p. Der Downloadpfad wird direkt aus den yt-dlp-Ergebnisdaten ausgelesen, auch nach dem Zusammenführen getrennter Bild- und Tonspuren. Das Downloadlimit liegt bei 2 GiB, damit große 1080p-Videospuren nicht vorzeitig abgebrochen werden.
+- YouTube-Linkabruf über yt-dlp mit Deno als JavaScript-Laufzeit und EJS-Zusatzkomponenten; bevorzugt wird Quellmaterial bis 1080p. Der Downloadpfad wird direkt aus den yt-dlp-Ergebnisdaten ausgelesen, auch nach dem Zusammenführen getrennter Bild- und Tonspuren. ClipPilot setzt kein eigenes Dateigrößenlimit. Der Download bleibt durch freien Speicherplatz auf dem Mac, Netzwerk und die Verfügbarkeit des Videos begrenzt.
 - Transkription standardmäßig mit dem mehrsprachigen faster-whisper-Modell small, Beam Search (beam size 5), Sprachaktivitätserkennung und Wort-Zeitstempeln. Das verbessert die Erkennung gegenüber dem bisherigen base-Standard, benötigt aber mehr Rechenzeit. Bei Dialekten, Musik, mehreren gleichzeitig sprechenden Personen oder schlechter Tonqualität können weiterhin Fehler auftreten.
 - Wortgenaue, eingebrannte ASS-Untertitel: Die vollständige kurze Textzeile bleibt lesbar; das gerade gesprochene Wort wird zeitlich passend grün hervorgehoben. Die Zeilen bleiben einzeilig und werden nach Zeichenlänge und Sprechtempo gruppiert.
 - Ein kurzer Titel wird aus den tatsächlich erkannten ersten Worten des Clips abgeleitet und für etwa vier Sekunden oben mittig in einer dezenten Fläche eingeblendet. Er sitzt in einer oberen Safe-Area; eine zuverlässige automatische Gesichtserkennung zur individuellen Umpositionierung ist nicht enthalten.
-- Hook-orientierte Highlight-Bewertung: Die ersten Sekunden, Reaktionen, Fragen und Wendungen bekommen zusätzliches Gewicht; die stärkste Auswahl wird als Clip 1 ausgegeben.
+- Erweiterte Highlight-Bewertung: Hook-Phrasen, Reaktionen, Emotionen, Fragen, Wendungen, Kontraste, Sprachdichte und vollständige Satzgrenzen werden stärker berücksichtigt. Generische Begrüßungen, lange Anläufe, Werbe-/Abo-Aufrufe, Stille und abgeschnittene Satzanfänge erhalten Abzüge. Die Suche prüft mehr mögliche Startpunkte; ausgewählte Clips werden zeitlich voneinander getrennt und nach Bewertung sortiert. Es bleibt eine Transkript-Heuristik und keine Garantie für virale oder visuell erkannte Highlights.
 - Dezente Titelposition am oberen Bildrand und Untertitel im unteren Safe-Bereich; die beiden Textelemente erhalten getrennte Bildbereiche.
 - 9:16-MP4-Export mit höherer H.264-Bildqualität (CRF 20, medium) und 160-kbit/s-Audio.
-- Standardauswahl: 3 Clips mit je 45 Sekunden.
+- Standardauswahl: 3 Clips mit je 45 Sekunden. Wählbare Längen: 30, 45, 60 und 70 Sekunden.
 
 Die Highlight-Auswahl ist eine automatische Heuristik und versteht nicht jedes Video vollständig. Sie garantiert keine viralen Clips. Prüfe die Ergebnisse vor dem Veröffentlichen.
 
