@@ -1072,12 +1072,15 @@ async def auto_cycle(force=False):
         auto_log({"event": "started", "source_index": idx, "url": source.get("url")})
         try:
             # Uses the same tested manual processing pipeline, with a conservative sequential queue.
-            result = await process_link(
-                url=source["url"],
-                count=int(config.get("clips_per_video", 2)),
-                duration=int(config.get("clip_duration", 45)),
-                model="small",
-                x_clippilot_token=TOKEN,
+            result = await asyncio.to_thread(
+                asyncio.run,
+                process_link(
+                    url=source["url"],
+                    count=int(config.get("clips_per_video", 2)),
+                    duration=int(config.get("clip_duration", 45)),
+                    model="small",
+                    x_clippilot_token=TOKEN,
+                ),
             )
             auto_log({"event": "finished", "source_index": idx, "url": source.get("url"), "result": result})
         except Exception as exc:
