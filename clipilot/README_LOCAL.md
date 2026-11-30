@@ -93,9 +93,10 @@ Diese Version ergänzt einen persistenten Auto-Worker im lokalen Mac-Server und 
 ### Mac-Hintergrundbetrieb / Autostart
 
 1. ClipPilot zuerst aktualisieren und einmal manuell starten, um Installation/Token einzurichten.
-2. Im ClipPilot-Ordner bash Install_ClipPilot_Autostart.command ausführen.
-3. Der LaunchAgent startet den Server bei Anmeldung und hält ihn bei Abstürzen am Leben. Logs: ~/.clippilot/server.log und ~/.clippilot/server-error.log.
-4. Server-Dashboard lokal: http://127.0.0.1:8765; iPhone im selben WLAN: http://MAC-IP:8765/mobile.
-5. Entfernen/stoppen: bash Stop_ClipPilot_Autostart.command.
+2. Den manuell gestarteten ClipPilot-Server zuerst mit Ctrl+C stoppen, damit Port 8765 frei ist.
+3. Im ClipPilot-Ordner bash Install_ClipPilot_Autostart.command ausführen.
+4. Der LaunchAgent startet den Server bei Anmeldung und hält ihn bei Abstürzen am Leben. Logs: ~/.clippilot/server.log und ~/.clippilot/server-error.log.
+5. Server-Dashboard lokal: http://127.0.0.1:8765; iPhone im selben WLAN: http://MAC-IP:8765/mobile.
+6. Entfernen/stoppen: bash Stop_ClipPilot_Autostart.command.
 
 Der Mac darf nicht in den Ruhezustand wechseln, wenn Auto-Jobs laufen sollen. Display ausschalten ist in Ordnung; Schlafen verhindern muss separat in macOS aktiviert werden. Der LaunchAgent startet erst nach Benutzeranmeldung.
