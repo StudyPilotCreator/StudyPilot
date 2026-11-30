@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+
+import asyncio
+import time
 import os
 import re
 import secrets
@@ -137,7 +140,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.3",
+        "version": "2.4.7",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
@@ -1003,3 +1006,207 @@ def download(file_path: str):
     if not str(target).startswith(str(OUT.resolve()) + os.sep) or not target.is_file():
         raise HTTPException(404, "Clip nicht gefunden.")
     return FileResponse(target, filename=target.name, media_type="video/mp4")
+
+
+# --- ClipPilot 2.4.7: persistent, rights-confirmed Auto processing ---
+AUTO_CONFIG_FILE = ROOT / "auto_config.json"
+AUTO_HISTORY_FILE = ROOT / "auto_history.jsonl"
+AUTO_DEFAULTS = {
+    "enabled": False,
+    "interval_seconds": 3600,
+    "clips_per_video": 2,
+    "clip_duration": 45,
+    "sources": [],
+    "source_index": 0,
+    "last_run": None,
+    "next_run": None,
+}
+AUTO_LOCK = asyncio.Lock()
+AUTO_TASK = None
+
+
+def read_auto_config():
+    try:
+        stored = json.loads(AUTO_CONFIG_FILE.read_text(encoding="utf-8"))
+        config = {**AUTO_DEFAULTS, **stored}
+        config["sources"] = config.get("sources", []) if isinstance(config.get("sources"), list) else []
+        return config
+    except Exception:
+        return dict(AUTO_DEFAULTS)
+
+
+def write_auto_config(config):
+    AUTO_CONFIG_FILE.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        AUTO_CONFIG_FILE.chmod(0o600)
+    except OSError:
+        pass
+
+
+def auto_log(entry):
+    entry["time"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    with AUTO_HISTORY_FILE.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+async def auto_cycle(force=False):
+    config = read_auto_config()
+    sources = config.get("sources", [])
+    if not sources:
+        auto_log({"event": "skipped", "reason": "Keine freigegebenen Quellen hinterlegt."})
+        return
+    async with AUTO_LOCK:
+        # Pick next unprocessed source URL; do not loop/repost the same source indefinitely.
+        idx = int(config.get("source_index", 0))
+        if idx >= len(sources):
+            auto_log({"event": "complete", "reason": "Alle eingetragenen Quellen wurden verarbeitet."})
+            config["enabled"] = False
+            config["next_run"] = None
+            write_auto_config(config)
+            return
+        source = sources[idx]
+        config["source_index"] = idx + 1
+        config["last_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() + int(config.get("interval_seconds", 3600))))
+        write_auto_config(config)
+        auto_log({"event": "started", "source_index": idx, "url": source.get("url")})
+        try:
+            # Uses the same tested manual processing pipeline, with a conservative sequential queue.
+            result = await asyncio.to_thread(
+                asyncio.run,
+                process_link(
+                    url=source["url"],
+                    count=int(config.get("clips_per_video", 2)),
+                    duration=int(config.get("clip_duration", 45)),
+                    model="small",
+                    x_clippilot_token=TOKEN,
+                ),
+            )
+            auto_log({"event": "finished", "source_index": idx, "url": source.get("url"), "result": result})
+        except Exception as exc:
+            auto_log({"event": "failed", "source_index": idx, "url": source.get("url"), "error": str(exc)[:600]})
+        finally:
+            # Re-read so a user toggle made during processing is not overwritten.
+            current = read_auto_config()
+            if current.get("enabled") and current.get("source_index", 0) < len(current.get("sources", [])):
+                current["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() + int(current.get("interval_seconds", 3600))))
+            else:
+                current["enabled"] = False
+                current["next_run"] = None
+            write_auto_config(current)
+
+
+async def auto_scheduler():
+    while True:
+        config = read_auto_config()
+        if config.get("enabled") and config.get("sources"):
+            due = config.get("next_run")
+            # If no due time was persisted, begin one cycle immediately.
+            if not due:
+                await auto_cycle()
+            else:
+                try:
+                    parsed_due = time.mktime(time.strptime(due, "%Y-%m-%dT%H:%M:%S%z"))
+                    if time.time() >= parsed_due:
+                        await auto_cycle()
+                except Exception:
+                    await auto_cycle()
+        await asyncio.sleep(15)
+
+
+@app.on_event("startup")
+async def start_auto_scheduler():
+    global AUTO_TASK
+    AUTO_TASK = asyncio.create_task(auto_scheduler())
+
+
+@app.on_event("shutdown")
+async def stop_auto_scheduler():
+    global AUTO_TASK
+    if AUTO_TASK:
+        AUTO_TASK.cancel()
+        try:
+            await AUTO_TASK
+        except asyncio.CancelledError:
+            pass
+
+
+@app.get("/api/auto/status")
+def auto_status(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    history = []
+    if AUTO_HISTORY_FILE.exists():
+        try:
+            history = [json.loads(line) for line in AUTO_HISTORY_FILE.read_text(encoding="utf-8").splitlines()[-30:]]
+        except Exception:
+            history = []
+    return {"version": "2.4.7", "config": config, "history": history, "upload_enabled": False,
+            "upload_note": "Upload automatique non configuré. Il faudra une intégration API officielle avec authentification et autorisation."}
+
+
+@app.post("/api/auto/config")
+async def auto_config_update(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    if "enabled" in payload:
+        config["enabled"] = bool(payload["enabled"])
+    if "interval_seconds" in payload:
+        config["interval_seconds"] = max(3600, min(86400, int(payload["interval_seconds"])))
+    if "clips_per_video" in payload:
+        config["clips_per_video"] = max(1, min(5, int(payload["clips_per_video"])))
+    if "clip_duration" in payload:
+        config["clip_duration"] = max(30, min(70, int(payload["clip_duration"])))
+    if payload.get("reset_sources"):
+        config["source_index"] = 0
+    if config["enabled"] and not config["sources"]:
+        raise HTTPException(400, "Bitte zuerst mindestens eine freigegebene Quelle hinzufügen.")
+    if config["enabled"] and not config.get("next_run"):
+        config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    if not config["enabled"]:
+        config["next_run"] = None
+    write_auto_config(config)
+    return {"ok": True, "config": config}
+
+
+@app.post("/api/auto/source")
+async def auto_source_add(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    if not payload.get("rights_confirmed"):
+        raise HTTPException(400, "Bestätige bitte, dass du die Rechte oder Erlaubnis zur Verarbeitung und Veröffentlichung dieser Quelle hast.")
+    url = validate_youtube_url(str(payload.get("url", "")))
+    config = read_auto_config()
+    if any(item.get("url") == url for item in config["sources"]):
+        raise HTTPException(409, "Diese Quelle ist bereits eingetragen.")
+    config["sources"].append({"url": url, "rights_confirmed": True, "added": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    write_auto_config(config)
+    return {"ok": True, "sources": config["sources"]}
+
+
+@app.delete("/api/auto/source/{source_index}")
+def auto_source_delete(source_index: int, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    if source_index < 0 or source_index >= len(config["sources"]):
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    config["sources"].pop(source_index)
+    config["source_index"] = min(config.get("source_index", 0), len(config["sources"]))
+    write_auto_config(config)
+    return {"ok": True, "sources": config["sources"]}
+
+
+@app.post("/api/auto/run-now")
+async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    if not config.get("sources"):
+        raise HTTPException(400, "Bitte zuerst eine freigegebene Quelle hinzufügen.")
+    if AUTO_LOCK.locked():
+        raise HTTPException(409, "ClipPilot verarbeitet bereits einen Auto-Job.")
+    # Run the next source immediately; reset to the first source after list completion.
+    config["enabled"] = True
+    if config.get("source_index", 0) >= len(config.get("sources", [])):
+        config["source_index"] = 0
+    config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    write_auto_config(config)
+    return {"ok": True, "message": "Auto-Modus gestartet; der Worker verarbeitet die nächste Quelle."}

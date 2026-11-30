@@ -75,3 +75,28 @@ Die Highlight-Auswahl ist eine automatische Heuristik und versteht nicht jedes V
 ## Sicherheit
 
 Das Token nicht weitergeben. Es wird nur im lokalen Browser gespeichert, wenn du die Verbindung erfolgreich prüfst. Beim Löschen der gespeicherten Verbindung wird das Token aus diesem Browser entfernt. Beende den Server, wenn du ClipPilot nicht mehr brauchst.
+
+
+## ClipPilot 2.4.7 — Auto Studio und Hintergrundbetrieb
+
+Diese Version ergänzt einen persistenten Auto-Worker im lokalen Mac-Server und ein Auto-Dashboard unter /mobile:
+
+- Freigegebene YouTube-Video-Links in einer Quellenliste speichern.
+- Auto-Modus verarbeitet die Liste nacheinander; pro Quelle werden standardmäßig zwei Clips erstellt.
+- Intervall, Clip-Anzahl und Clip-Länge über das iPhone-Dashboard einstellen.
+- Status und letzte Auto-Worker-Ereignisse einsehen.
+- Auto-Konfiguration und Ereignisprotokoll bleiben in ~/.clippilot/auto_config.json und ~/.clippilot/auto_history.jsonl erhalten.
+- Der Worker läuft nur, solange der ClipPilot-Server läuft. Automatische Uploads sind in 2.4.7 noch nicht aktiviert: Dafür wird eine offizielle Plattform-API mit autorisiertem Konto und App-Zugang benötigt.
+
+**Diese Beta ist kein automatischer Viralsuche-Bot:** Die Auto-Quellen sind aktuell einzelne Video-Links, die du selbst einträgst. Sie werden nicht automatisch durch beliebige Streamer-Videos ersetzt. Verarbeite und veröffentliche nur Inhalte, für die du Rechte/Erlaubnis hast.
+
+### Mac-Hintergrundbetrieb / Autostart
+
+1. ClipPilot zuerst aktualisieren und einmal manuell starten, um Installation/Token einzurichten.
+2. Den manuell gestarteten ClipPilot-Server zuerst mit Ctrl+C stoppen, damit Port 8765 frei ist.
+3. Im ClipPilot-Ordner bash Install_ClipPilot_Autostart.command ausführen.
+4. Der LaunchAgent startet den Server bei Anmeldung und hält ihn bei Abstürzen am Leben. Logs: ~/.clippilot/server.log und ~/.clippilot/server-error.log.
+5. Server-Dashboard lokal: http://127.0.0.1:8765; iPhone im selben WLAN: http://MAC-IP:8765/mobile.
+6. Entfernen/stoppen: bash Stop_ClipPilot_Autostart.command.
+
+Der Mac darf nicht in den Ruhezustand wechseln, wenn Auto-Jobs laufen sollen. Display ausschalten ist in Ordnung; Schlafen verhindern muss separat in macOS aktiviert werden. Der LaunchAgent startet erst nach Benutzeranmeldung.
