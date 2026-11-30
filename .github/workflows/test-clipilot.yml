@@ -1,0 +1,32 @@
+name: ClipPilot 2.4.7 checks
+on:
+  push:
+    branches:
+      - clippilot-2.4.7
+  pull_request:
+    paths:
+      - "clipilot/**"
+      - ".github/workflows/test-clipilot.yml"
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python syntax check
+        run: python -m py_compile clipilot/server.py
+      - name: Check expected Auto Studio routes and UI controls
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          server = Path("clipilot/server.py").read_text()
+          mobile = Path("clipilot/mobile.html").read_text()
+          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler"]
+          required_ui = ["auto-toggle", "auto-run", "auto-source", "auto-rights"]
+          missing = [item for item in required_server if item not in server] + [item for item in required_ui if item not in mobile]
+          if missing:
+              raise SystemExit("Missing Auto Studio pieces: " + ", ".join(missing))
+          print("ClipPilot Auto Studio static checks passed.")
+          PY
