@@ -140,7 +140,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.3",
+        "version": "2.4.7",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
