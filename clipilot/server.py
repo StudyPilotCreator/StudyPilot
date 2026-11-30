@@ -1203,8 +1203,10 @@ async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
         raise HTTPException(400, "Bitte zuerst eine freigegebene Quelle hinzufügen.")
     if AUTO_LOCK.locked():
         raise HTTPException(409, "ClipPilot verarbeitet bereits einen Auto-Job.")
-    # Run the scheduled source immediately, in sequence.
+    # Run the next source immediately; reset to the first source after list completion.
     config["enabled"] = True
+    if config.get("source_index", 0) >= len(config.get("sources", [])):
+        config["source_index"] = 0
     config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     write_auto_config(config)
     return {"ok": True, "message": "Auto-Modus gestartet; der Worker verarbeitet die nächste Quelle."}
