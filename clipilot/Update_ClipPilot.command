@@ -6,7 +6,7 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 BASE="https://raw.githubusercontent.com/StudyPilotCreator/StudyPilot/main/clipilot"
 
 echo "ClipPilot wird aktualisiert..."
-for file in server.py index.html mobile.html requirements.txt Install_ClipPilot.command Start_ClipPilot.command README_LOCAL.md; do
+for file in server.py index.html mobile.html requirements.txt Install_ClipPilot.command Start_ClipPilot.command Install_ClipPilot_Autostart.command Stop_ClipPilot_Autostart.command README_LOCAL.md; do
   echo "Aktualisiere $file ..."
   curl --fail --location --silent --show-error "$BASE/$file" -o "$file"
 done
