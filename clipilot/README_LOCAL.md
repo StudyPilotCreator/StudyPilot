@@ -75,3 +75,52 @@ Die Highlight-Auswahl ist eine automatische Heuristik und versteht nicht jedes V
 ## Sicherheit
 
 Das Token nicht weitergeben. Es wird nur im lokalen Browser gespeichert, wenn du die Verbindung erfolgreich prüfst. Beim Löschen der gespeicherten Verbindung wird das Token aus diesem Browser entfernt. Beende den Server, wenn du ClipPilot nicht mehr brauchst.
+
+
+## ClipPilot 2.4.7 — Auto Studio und Hintergrundbetrieb
+
+Diese Version ergänzt einen persistenten Auto-Worker im lokalen Mac-Server und ein Auto-Dashboard unter /mobile:
+
+- Freigegebene YouTube-Video-Links in einer Quellenliste speichern.
+- Auto-Modus verarbeitet die Liste nacheinander; pro Quelle werden standardmäßig zwei Clips erstellt.
+- Intervall, Clip-Anzahl und Clip-Länge über das iPhone-Dashboard einstellen.
+- Status und letzte Auto-Worker-Ereignisse einsehen.
+- Auto-Konfiguration und Ereignisprotokoll bleiben in ~/.clippilot/auto_config.json und ~/.clippilot/auto_history.jsonl erhalten.
+- Der Worker läuft nur, solange der ClipPilot-Server läuft. Automatische Uploads sind in 2.4.7 noch nicht aktiviert: Dafür wird eine offizielle Plattform-API mit autorisiertem Konto und App-Zugang benötigt.
+
+**Diese Beta ist kein automatischer Viralsuche-Bot:** Die Auto-Quellen sind aktuell einzelne Video-Links, die du selbst einträgst. Sie werden nicht automatisch durch beliebige Streamer-Videos ersetzt. Verarbeite und veröffentliche nur Inhalte, für die du Rechte/Erlaubnis hast.
+
+### Mac-Hintergrundbetrieb / Autostart
+
+1. ClipPilot zuerst aktualisieren und einmal manuell starten, um Installation/Token einzurichten.
+2. Den manuell gestarteten ClipPilot-Server zuerst mit Ctrl+C stoppen, damit Port 8765 frei ist.
+3. Im ClipPilot-Ordner bash Install_ClipPilot_Autostart.command ausführen.
+4. Der LaunchAgent startet den Server bei Anmeldung und hält ihn bei Abstürzen am Leben. Logs: ~/.clippilot/server.log und ~/.clippilot/server-error.log.
+5. Server-Dashboard lokal: http://127.0.0.1:8765; iPhone im selben WLAN: http://MAC-IP:8765/mobile.
+6. Entfernen/stoppen: bash Stop_ClipPilot_Autostart.command.
+
+Der Mac darf nicht in den Ruhezustand wechseln, wenn Auto-Jobs laufen sollen. Display ausschalten ist in Ordnung; Schlafen verhindern muss separat in macOS aktiviert werden. Der LaunchAgent startet erst nach Benutzeranmeldung.
+
+
+## ClipPilot 2.5.0 Preview 1 — Twitch-Monitor
+
+Diese Vorschau baut auf 2.4.7 auf und ergänzt unter `/mobile` ein Twitch Auto Studio:
+
+- Twitch-Developer-App über Client ID und Client Secret verbinden.
+- Freigegebene Twitch-Kanäle anhand ihrer Kanal-URL hinzufügen.
+- Alle zwei Stunden öffentlichen Live-Status und neue Archiv-VODs über die offizielle Twitch-Helix-API erkennen.
+- Neue VOD-IDs dauerhaft speichern, damit dieselbe VOD nicht erneut eingereiht wird.
+- Kanalstatus, neue VODs, Warteschlange und Scan-Verlauf im mobilen Dashboard sehen.
+- Einstellungen, Queue und Verlauf lokal unter `~/.clippilot/` speichern.
+
+**Wichtig: Dies ist zunächst die Twitch-Erkennungsstufe, noch nicht der vollständige Clipper.** Diese Vorschau lädt keine kompletten VODs herunter, analysiert keine Highlights, erzeugt noch keine Twitch-MP4-Clips und veröffentlicht nicht automatisch bei TikTok. Die offizielle Twitch-API bietet zwar „Create Clip From VOD“, verlangt dafür aber den Scope `editor:manage:clips` und einen Benutzer, der Editor des jeweiligen Kanals ist. Eine allgemeine Clipping-Erlaubnis ersetzt diese technische Berechtigung nicht.
+
+Die spätere TikTok-Veröffentlichung erfordert eine registrierte und geprüfte App sowie den genehmigten Scope `video.publish`. Bis dahin werden keine Videos automatisch veröffentlicht.
+
+### Twitch-Einrichtung
+
+Siehe [TWITCH_SETUP.md](TWITCH_SETUP.md). Das Client Secret wird ausschließlich lokal in `~/.clippilot/twitch_config.json` gespeichert und nicht an das Dashboard zurückgegeben. Teile es nicht in Screenshots, Chats oder GitHub.
+
+### Update-Skript in dieser Vorschau
+
+Das Update-Skript bezieht die Programmdateien ausdrücklich aus dem Branch `clipilot-2.5-twitch-auto`. Nach einem späteren Merge kann die Quelle auf `main` umgestellt werden.
