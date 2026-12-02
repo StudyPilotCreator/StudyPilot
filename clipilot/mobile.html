@@ -68,6 +68,49 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
   <p class="helper">Hinweis: Automatische Veröffentlichung ist in dieser Beta noch nicht verbunden. Upload benötigt die offizielle Plattform-API, eine autorisierte Anmeldung und Freigabe. Diese Version verarbeitet Quellen und erstellt Clips automatisch.</p>
 </section>
 
+
+<section class="card" id="twitch-auto-card">
+  <b>🎮 Twitch Auto Studio · 2.5 Preview</b>
+  <p class="helper">Überwacht deine freigegebenen Twitch-Kanäle alle zwei Stunden, erkennt Live-Status und neue öffentliche VODs und merkt sich jede VOD-ID, damit sie nicht doppelt in die Warteschlange kommt.</p>
+  <div class="result">
+    <b>Twitch-App verbinden</b>
+    <p class="helper">Dafür brauchst du eine eigene Twitch-Developer-App mit Client ID und Client Secret. Das Secret wird nur auf deinem Mac in einer geschützten lokalen Datei gespeichert und nicht wieder im Dashboard angezeigt.</p>
+    <label class="label" for="twitch-client-id">Client ID</label>
+    <input id="twitch-client-id" class="input" type="text" placeholder="Twitch Client ID" autocapitalize="off" autocomplete="off">
+    <label class="label" for="twitch-client-secret" style="margin-top:10px">Client Secret</label>
+    <input id="twitch-client-secret" class="input" type="password" placeholder="Twitch Client Secret" autocomplete="new-password">
+    <div class="grid">
+      <div class="field"><label for="twitch-interval">Prüfintervall</label>
+        <select id="twitch-interval"><option value="120" selected>Alle 2 Stunden</option><option value="60">Jede Stunde</option><option value="240">Alle 4 Stunden</option></select>
+      </div>
+      <div class="field"><label>&nbsp;</label><button id="twitch-save" class="secondary" type="button" style="width:100%;margin:0">Twitch-App speichern</button></div>
+    </div>
+  </div>
+  <div class="result">
+    <b>Streamer hinzufügen</b>
+    <label class="label" for="twitch-channel-url" style="margin-top:10px">Twitch-Kanal-Link</label>
+    <input id="twitch-channel-url" class="input" type="url" placeholder="https://www.twitch.tv/kanalname" autocapitalize="off">
+    <label class="label" for="twitch-policy-note" style="margin-top:10px">Clipping-Regeln / Hashtag (optional)</label>
+    <input id="twitch-policy-note" class="input" type="text" placeholder="z. B. TikTok erlaubt, Streamer markieren">
+    <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+      <input id="twitch-rights" type="checkbox" style="margin-top:2px">
+      Der Streamer hat mir ausdrücklich erlaubt, seine Inhalte zu clippen und entsprechend seinen Regeln zu veröffentlichen.
+    </label>
+    <button id="twitch-add" class="secondary" type="button">Twitch-Kanal hinzufügen</button>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button id="twitch-toggle" class="btn" type="button" style="margin:0">Überwachung starten</button>
+    <button id="twitch-scan" class="secondary" type="button">Jetzt prüfen</button>
+  </div>
+  <div id="twitch-status" class="status">Twitch-Monitor: noch nicht eingerichtet.</div>
+  <div id="twitch-channels" style="margin-top:10px"></div>
+  <b style="display:block;margin-top:16px">Neue VODs / Warteschlange</b>
+  <div id="twitch-queue"></div>
+  <b style="display:block;margin-top:16px">Letzte Monitor-Ereignisse</b>
+  <div id="twitch-history"></div>
+  <p class="helper">Wichtige Grenze dieser Vorschau: Sie findet Streams und neue VODs, lädt aber noch keine kompletten VODs herunter, analysiert noch keine Highlights und lädt nichts bei TikTok hoch. Dafür ist zusätzlich eine Twitch-Editor-Autorisierung für jeden Kanal nötig; die allgemeine Erlaubnis zum Clippen allein ist keine API-Berechtigung. TikTok-Veröffentlichung benötigt danach eine separat genehmigte TikTok-App.</p>
+</section>
+
 <section class="card"><b>Was passiert?</b><p class="helper">ClipPilot ruft das Video am verbundenen Mac in bis zu 1080p ab, transkribiert mit genauerer Spracherkennung und Wort-Zeitstempeln, hebt das gerade gesprochene Wort farblich hervor und erstellt kurze, natürlich klingende deutsche oder englische Titel passend zur erkannten Sprache.</p></section>
 <p class="footer">Dein Mac muss eingeschaltet sein und ClipPilot laufen. YouTube-Abruf über yt-dlp + Deno.<br>Nutze nur Videos, die du selbst erstellt hast oder bearbeiten darfst.</p>
 </main>
@@ -146,5 +189,95 @@ $("auto-add").addEventListener("click",async()=>{const url=$("auto-source").valu
 $("auto-toggle").addEventListener("click",async()=>{try{const status=await autoApi("/api/auto/status");const cfg=status.config||{};await autoApi("/api/auto/config","POST",{enabled:!cfg.enabled,clips_per_video:Number($("auto-count").value),clip_duration:Number($("auto-duration").value),reset_sources:!cfg.enabled});await refreshAuto()}catch(e){$("auto-status").textContent=e.message}});
 $("auto-run").addEventListener("click",async()=>{try{await autoApi("/api/auto/run-now","POST");await refreshAuto();$("auto-status").textContent="Auto-Worker gestartet. Der Status aktualisiert sich nach dem Job."}catch(e){$("auto-status").textContent=e.message}});
 if(!location.hostname.endsWith("github.io")){refreshAuto();setInterval(refreshAuto,15000)}
+
+
+async function twitchApi(path,method="GET",body=null){
+ const token=getToken();if(!token)throw new Error("Bitte zuerst das ClipPilot-Verbindungstoken speichern.");
+ const options={method,headers:{"X-ClipPilot-Token":token}};
+ if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+ const response=await fetch(API+path,options);let data;try{data=await response.json()}catch{data={}}
+ if(!response.ok)throw new Error(data.detail||"Twitch-Monitor-Fehler");return data;
+}
+function renderTwitch(data){
+ $("twitch-toggle").textContent=data.enabled?"Überwachung stoppen":"Überwachung starten";
+ const next=data.next_scan_epoch?new Date(data.next_scan_epoch*1000).toLocaleString():"—";
+ $("twitch-status").textContent=
+  "Twitch-App: "+(data.configured?"verbunden":"noch nicht eingerichtet")+
+  "\nÜberwachung: "+(data.enabled?"AKTIV":"AUS")+
+  "\nKanäle: "+(data.channels||[]).length+
+  "\nLetzte Prüfung: "+(data.last_scan||"—")+
+  "\nNächste Prüfung: "+next+
+  "\nNeue VODs in der Warteschlange: "+(data.queue||[]).filter(x=>x.status==="detected").length+
+  "\nNächster Schritt: Editor-Autorisierung und VOD-Clipanalyse sind noch nicht aktiviert.";
+ $("twitch-channels").replaceChildren();
+ (data.channels||[]).forEach((channel,index)=>{
+  const item=document.createElement("div");item.className="result";
+  const status=(data.channels_status||{})[channel.login]||{};
+  const title=document.createElement("b");title.textContent=channel.display_name||channel.login;
+  const detail=document.createElement("small");
+  detail.textContent=(status.live?"🔴 LIVE":"⚫ Offline")+" · "+(status.stream_title||status.latest_vod_title||"Noch keine Statusdaten")+(status.latest_vod_id?" · VOD "+status.latest_vod_id:"")+(status.error?" · Fehler: "+status.error:"");
+  const rule=document.createElement("small");rule.textContent="Clipping-Erlaubnis bestätigt"+(channel.policy_note?" · "+channel.policy_note:"");
+  const remove=document.createElement("button");remove.className="secondary";remove.textContent="Entfernen";
+  remove.onclick=async()=>{try{await twitchApi("/api/twitch/channel/"+index,"DELETE");await refreshTwitch()}catch(e){$("twitch-status").textContent=e.message}};
+  item.append(title,detail,rule,remove);$("twitch-channels").append(item);
+ });
+ $("twitch-queue").replaceChildren();
+ const queue=(data.queue||[]).slice().reverse();
+ if(!queue.length){const empty=document.createElement("p");empty.className="helper";empty.textContent="Noch keine VODs gefunden. Starte eine Prüfung oder aktiviere die Überwachung."; $("twitch-queue").append(empty)}
+ queue.forEach(entry=>{
+  const item=document.createElement("div");item.className="result";
+  const title=document.createElement("b");title.textContent=(entry.display_name||entry.channel_login)+" · "+(entry.title||"Twitch-VOD");
+  const detail=document.createElement("small");detail.textContent="VOD-ID "+entry.vod_id+" · "+(entry.created_at||"Zeit unbekannt")+" · "+(entry.duration||"Länge unbekannt")+" · Status: "+entry.status;
+  const link=document.createElement("a");link.href=entry.url||("https://www.twitch.tv/"+entry.channel_login+"/videos");link.target="_blank";link.rel="noopener noreferrer";link.textContent="VOD auf Twitch öffnen ↗";
+  const skip=document.createElement("button");skip.className="secondary";skip.textContent="Aus Warteschlange entfernen";
+  skip.onclick=async()=>{try{await twitchApi("/api/twitch/queue/"+encodeURIComponent(entry.vod_id)+"/skip","POST",{});await refreshTwitch()}catch(e){$("twitch-status").textContent=e.message}};
+  item.append(title,detail,link,skip);$("twitch-queue").append(item);
+ });
+ $("twitch-history").replaceChildren();
+ (data.history||[]).slice().reverse().forEach(entry=>{
+  const item=document.createElement("div");item.className="result";const text=document.createElement("small");
+  text.textContent=(entry.time||"")+" · "+(entry.event||"")+(entry.channels!==undefined?" · Kanäle: "+entry.channels:"")+(entry.new_vods!==undefined?" · Neue VODs: "+entry.new_vods:"")+(entry.error?" · "+entry.error:"");
+  item.append(text);$("twitch-history").append(item);
+ });
+}
+async function refreshTwitch(){
+ try{const data=await twitchApi("/api/twitch/status");renderTwitch(data)}
+ catch(e){$("twitch-status").textContent="Twitch-Monitor: "+e.message}
+}
+$("twitch-save").addEventListener("click",async()=>{
+ const client_id=$("twitch-client-id").value.trim();
+ const client_secret=$("twitch-client-secret").value.trim();
+ if(!client_id||!client_secret){$("twitch-status").textContent="Bitte Client ID und Client Secret eintragen.";return}
+ try{
+  await twitchApi("/api/twitch/config","POST",{client_id,client_secret,interval_minutes:Number($("twitch-interval").value)});
+  $("twitch-client-secret").value="";
+  $("twitch-status").textContent="Twitch-App-Zugangsdaten wurden lokal gespeichert. Jetzt kannst du Kanäle hinzufügen.";
+  await refreshTwitch();
+ }catch(e){$("twitch-status").textContent=e.message}
+});
+$("twitch-add").addEventListener("click",async()=>{
+ const url=$("twitch-channel-url").value.trim(),policy_note=$("twitch-policy-note").value.trim();
+ if(!url){$("twitch-status").textContent="Bitte einen Twitch-Kanal-Link eingeben.";return}
+ if(!$("twitch-rights").checked){$("twitch-status").textContent="Bitte die ausdrückliche Clipping-Erlaubnis bestätigen.";return}
+ try{
+  await twitchApi("/api/twitch/channel","POST",{url,policy_note,rights_confirmed:true});
+  $("twitch-channel-url").value="";$("twitch-policy-note").value="";$("twitch-rights").checked=false;
+  await refreshTwitch();
+ }catch(e){$("twitch-status").textContent=e.message}
+});
+$("twitch-toggle").addEventListener("click",async()=>{
+ try{
+  const current=await twitchApi("/api/twitch/status");
+  await twitchApi("/api/twitch/config","POST",{enabled:!current.enabled,interval_minutes:Number($("twitch-interval").value)});
+  await refreshTwitch();
+ }catch(e){$("twitch-status").textContent=e.message}
+});
+$("twitch-scan").addEventListener("click",async()=>{
+ $("twitch-scan").disabled=true;$("twitch-status").textContent="Twitch-Kanäle werden abgefragt …";
+ try{const result=await twitchApi("/api/twitch/scan","POST");await refreshTwitch();$("twitch-status").textContent+="\nManuelle Prüfung abgeschlossen · "+result.channels_checked+" Kanäle · "+result.new_vods+" neue VODs."}
+ catch(e){$("twitch-status").textContent=e.message}
+ finally{$("twitch-scan").disabled=false}
+});
+if(!location.hostname.endsWith("github.io")){refreshTwitch();setInterval(refreshTwitch,20000)}
 
 </script></body></html>
