@@ -140,7 +140,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "2.4.7",
+        "version": "2.5.0-preview1",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
@@ -1141,7 +1141,7 @@ def auto_status(x_clippilot_token: Optional[str] = Header(None)):
             history = [json.loads(line) for line in AUTO_HISTORY_FILE.read_text(encoding="utf-8").splitlines()[-30:]]
         except Exception:
             history = []
-    return {"version": "2.4.7", "config": config, "history": history, "upload_enabled": False,
+    return {"version": "2.5.0-preview1", "config": config, "history": history, "upload_enabled": False,
             "upload_note": "Upload automatique non configuré. Il faudra une intégration API officielle avec authentification et autorisation."}
 
 
@@ -1210,3 +1210,27 @@ async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
     config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     write_auto_config(config)
     return {"ok": True, "message": "Auto-Modus gestartet; der Worker verarbeitet die nächste Quelle."}
+
+
+# --- ClipPilot 2.5: Twitch channel/VOD discovery ---
+from twitch_auto import create_router as create_twitch_router, scheduler_loop as twitch_scheduler_loop
+
+app.include_router(create_twitch_router(auth))
+TWITCH_TASK = None
+
+
+@app.on_event("startup")
+async def start_twitch_auto_scheduler():
+    global TWITCH_TASK
+    TWITCH_TASK = asyncio.create_task(twitch_scheduler_loop())
+
+
+@app.on_event("shutdown")
+async def stop_twitch_auto_scheduler():
+    global TWITCH_TASK
+    if TWITCH_TASK:
+        TWITCH_TASK.cancel()
+        try:
+            await TWITCH_TASK
+        except asyncio.CancelledError:
+            pass
