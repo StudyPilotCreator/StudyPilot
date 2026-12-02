@@ -1,8 +1,9 @@
-name: ClipPilot 2.4.7 checks
+name: ClipPilot 2.5 Twitch Auto checks
 on:
   push:
     branches:
       - clippilot-2.4.7
+      - clipilot-2.5-twitch-auto
   pull_request:
     paths:
       - "clipilot/**"
@@ -16,17 +17,17 @@ jobs:
         with:
           python-version: "3.13"
       - name: Python syntax check
-        run: python -m py_compile clipilot/server.py
+        run: python -m py_compile clipilot/server.py clipilot/twitch_auto.py
       - name: Check expected Auto Studio routes and UI controls
         run: |
           python - <<'PY'
           from pathlib import Path
           server = Path("clipilot/server.py").read_text()
           mobile = Path("clipilot/mobile.html").read_text()
-          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler"]
-          required_ui = ["auto-toggle", "auto-run", "auto-source", "auto-rights"]
+          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler", "/api/twitch/status", "/api/twitch/channel", "/api/twitch/scan", "async def scheduler_loop"]
+          required_ui = ["auto-toggle", "auto-run", "auto-source", "auto-rights", "twitch-auto-card", "twitch-client-id", "twitch-channel-url", "twitch-scan", "twitch-queue"]
           missing = [item for item in required_server if item not in server] + [item for item in required_ui if item not in mobile]
           if missing:
               raise SystemExit("Missing Auto Studio pieces: " + ", ".join(missing))
-          print("ClipPilot Auto Studio static checks passed.")
+          print("ClipPilot 2.5 Twitch Auto Studio static checks passed.")
           PY
