@@ -1336,8 +1336,8 @@ async def process_creator_supplied_media(
         with source_path.open("wb") as target:
             while chunk := await video.read(1024 * 1024):
                 total_bytes += len(chunk)
-                if total_bytes > 10 * 1024 * 1024 * 1024:
-                    raise HTTPException(413, "Die bereitgestellte Originaldatei ist größer als 10 GB.")
+                if shutil.disk_usage(INBOX).free < 512 * 1024 * 1024:
+                    raise HTTPException(507, "Nicht genügend freier Speicherplatz auf dem Mac. Bitte Speicher freigeben und erneut versuchen.")
                 digest.update(chunk)
                 target.write(chunk)
         if total_bytes == 0:
@@ -1403,7 +1403,7 @@ async def process_creator_supplied_media(
             "processed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "clip_ids": [item["clip_id"] for item in queued],
         })
-        _write_local_json(CREATOR_MEDIA_STATE_FILE, processed[-2000:])
+        _write_local_json(CREATOR_MEDIA_STATE_FILE, processed)
 
         state_path = ROOT / "youtube_trends_state.json"
         state = _read_local_json(state_path, {})
