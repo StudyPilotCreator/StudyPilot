@@ -22,7 +22,7 @@ Die spätere TikTok-Veröffentlichung benötigt eine registrierte TikTok-App, ei
 2. Erstelle eine neue Anwendung für ClipPilot.
 3. Kopiere die **Client ID** und erzeuge ein **Client Secret**.
 4. Trage beide Werte ausschließlich im lokalen ClipPilot-Dashboard unter „Twitch Auto Studio“ ein.
-5. Teile das Client Secret niemals in einem Chat, Screenshot, GitHub-Commit oder einer Nachricht.
+5. Trage das Client Secret direkt am Mac unter http://127.0.0.1:8765/mobile ein. Verwende dafür nicht das iPhone-Dashboard über ein fremdes oder öffentliches WLAN.\n6. Teile das Client Secret niemals in einem Chat, Screenshot, GitHub-Commit oder einer Nachricht.
 
 Für die reine öffentliche Kanal-/VOD-Metadatenabfrage verwendet ClipPilot den OAuth-Client-Credentials-Flow. Das Secret wird lokal in `~/.clippilot/twitch_config.json` gespeichert; die Datei wird auf dem Mac mit restriktiven Dateirechten angelegt. Es wird nicht im Dashboard zurückgegeben.
 
