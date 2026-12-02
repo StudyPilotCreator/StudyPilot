@@ -111,6 +111,68 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
   <p class="helper">Wichtige Grenze dieser Vorschau: Sie findet Streams und neue VODs, lädt aber noch keine kompletten VODs herunter, analysiert noch keine Highlights und lädt nichts bei TikTok hoch. Dafür ist zusätzlich eine Twitch-Editor-Autorisierung für jeden Kanal nötig; die allgemeine Erlaubnis zum Clippen allein ist keine API-Berechtigung. TikTok-Veröffentlichung benötigt danach eine separat genehmigte TikTok-App.</p>
 </section>
 
+
+<section class="card" id="youtube-trend-studio">
+  <b>📈 YouTube Trend Studio · 2.6 Preview</b>
+  <p class="helper">Findet aktuell beliebte deutschsprachige Gaming-/Streamer-Videos aus dem offiziellen YouTube-DE-Gaming-Chart. Der Scanner prüft alle zwei Stunden. Trends sind Vorschläge, keine Garantie für Viralität.</p>
+  <div class="result">
+    <b>YouTube Data API verbinden</b>
+    <p class="helper">Erstelle einen API-Schlüssel in der Google Cloud Console und trage ihn hier direkt am Mac unter http://127.0.0.1:8765/mobile ein. Der Schlüssel wird lokal auf dem Mac gespeichert.</p>
+    <label class="label" for="youtube-api-key">API-Schlüssel</label>
+    <input id="youtube-api-key" class="input" type="password" placeholder="YouTube Data API v3 Key" autocomplete="new-password">
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button id="youtube-save" class="secondary" type="button">Schlüssel speichern</button>
+      <button id="youtube-scan" class="secondary" type="button">Jetzt Trends prüfen</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="youtube-toggle" class="btn" type="button" style="margin:0">Auto-Scan starten</button>
+      <select id="youtube-interval" style="max-width:160px"><option value="120" selected>Alle 2 Stunden</option><option value="60">Jede Stunde</option><option value="240">Alle 4 Stunden</option></select>
+    </div>
+  </div>
+  <div id="youtube-status" class="status">YouTube-Trendscanner: noch nicht eingerichtet.</div>
+  <b style="display:block;margin-top:16px">Aktuelle deutsche Trend-Kandidaten</b>
+  <p class="helper">Die Liste zeigt nur Videos, die YouTube in seinem deutschen Gaming-Chart führt und bei denen Deutsch anhand der Sprachmetadaten oder des Textes erkannt wurde.</p>
+  <div id="youtube-candidates"></div>
+  <div class="result">
+    <b>Creator-Kanal freigeben</b>
+    <p class="helper">Nur Kanäle freigeben, deren Betreiber dir ausdrücklich erlaubt haben, Videos zu schneiden und außerhalb von YouTube zu veröffentlichen. Die Originaldatei muss vom Creator kommen.</p>
+    <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+      <input id="youtube-rights-confirm" type="checkbox" style="margin-top:2px">
+      Der Creator hat mir ausdrücklich die Erlaubnis gegeben, Inhalte zu schneiden.
+    </label>
+    <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+      <input id="youtube-external-confirm" type="checkbox" style="margin-top:2px">
+      Der Creator erlaubt auch die Veröffentlichung außerhalb von YouTube (z. B. TikTok).
+    </label>
+    <input id="youtube-policy-note" class="input" type="text" placeholder="Optionale Vorgaben: Logo, Hashtag, Markierung" style="margin-top:10px">
+  </div>
+  <div class="result">
+    <b>Originaldatei des Creators verarbeiten</b>
+    <p class="helper">ClipPilot lädt das YouTube-Video nicht herunter. Wähle die Video-Originaldatei aus, die dir der Creator direkt bereitgestellt hat.</p>
+    <label class="label" for="creator-channel-select">Freigegebener Kanal</label>
+    <select id="creator-channel-select"><option value="">Noch kein Kanal freigegeben</option></select>
+    <label class="label" for="creator-video-id" style="margin-top:10px">YouTube-Video-ID</label>
+    <input id="creator-video-id" class="input" type="text" placeholder="ID aus dem Trend-Kandidaten">
+    <label class="label" for="creator-media-file" style="margin-top:10px">Originalvideodatei</label>
+    <input id="creator-media-file" class="input" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.mp4,.mov,.mkv,.webm,.m4v">
+    <div class="grid">
+      <div class="field"><label for="creator-clip-count">Clips auswählen</label><select id="creator-clip-count"><option value="2">2 Clips</option><option value="3">3 Clips</option><option value="5" selected>5 Clips</option><option value="8">8 Clips</option><option value="10">10 Clips</option></select></div>
+      <div class="field"><label for="creator-clip-duration">Clip-Länge</label><select id="creator-clip-duration"><option value="30">30 Sek.</option><option value="45" selected>45 Sek.</option><option value="60">60 Sek.</option><option value="70">70 Sek.</option></select></div>
+    </div>
+    <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+      <input id="creator-file-rights" type="checkbox" style="margin-top:2px">
+      Diese Originaldatei wurde mir vom Creator für die Bearbeitung bereitgestellt.
+    </label>
+    <button id="creator-process" class="btn" type="button">Originaldatei analysieren und Clips erstellen</button>
+    <div id="creator-process-status" class="status">Warte auf eine freigegebene Originaldatei.</div>
+  </div>
+  <div class="result">
+    <b>Export-Warteschlange · ein Clip alle 30 Minuten</b>
+    <p class="helper">Die Clips werden zeitlich sortiert bereitgestellt. Du prüfst jeden Clip und veröffentlichst ihn anschließend selbst. Automatisches TikTok-Posting ist hier absichtlich nicht aktiviert.</p>
+    <div id="publish-queue"></div>
+  </div>
+</section>
+
 <section class="card"><b>Was passiert?</b><p class="helper">ClipPilot ruft das Video am verbundenen Mac in bis zu 1080p ab, transkribiert mit genauerer Spracherkennung und Wort-Zeitstempeln, hebt das gerade gesprochene Wort farblich hervor und erstellt kurze, natürlich klingende deutsche oder englische Titel passend zur erkannten Sprache.</p></section>
 <p class="footer">Dein Mac muss eingeschaltet sein und ClipPilot laufen. YouTube-Abruf über yt-dlp + Deno.<br>Nutze nur Videos, die du selbst erstellt hast oder bearbeiten darfst.</p>
 </main>
@@ -279,5 +341,118 @@ $("twitch-scan").addEventListener("click",async()=>{
  finally{$("twitch-scan").disabled=false}
 });
 if(!location.hostname.endsWith("github.io")){refreshTwitch();setInterval(refreshTwitch,20000)}
+
+
+async function youtubeApi(path,method="GET",body=null){
+ const token=getToken();if(!token)throw new Error("Bitte zuerst das ClipPilot-Verbindungstoken speichern.");
+ const options={method,headers:{"X-ClipPilot-Token":token}};
+ if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+ const response=await fetch(API+path,options);let data;try{data=await response.json()}catch{data={}}
+ if(!response.ok)throw new Error(data.detail||"YouTube-API-Fehler");return data;
+}
+function renderYoutube(data){
+ $("youtube-toggle").textContent=data.enabled?"Auto-Scan stoppen":"Auto-Scan starten";
+ const next=data.next_scan_epoch?new Date(data.next_scan_epoch*1000).toLocaleString():"—";
+ $("youtube-status").textContent="API-Schlüssel: "+(data.configured?"gespeichert":"fehlt")+
+  "\nTrend-Scan: "+(data.enabled?"AKTIV":"AUS")+
+  "\nChart: Deutschland · Gaming"+
+  "\nFreigegebene Kanäle: "+(data.authorized_channels||[]).length+
+  "\nKandidaten: "+(data.candidates||[]).length+
+  "\nLetzter Scan: "+(data.last_scan||"—")+
+  "\nNächster Scan: "+next+
+  "\nHinweis: Videodateien müssen vom Creator bereitgestellt werden.";
+ const select=$("creator-channel-select");const previous=select.value;select.replaceChildren();
+ const empty=document.createElement("option");empty.value="";empty.textContent="Kanal auswählen";select.append(empty);
+ (data.authorized_channels||[]).forEach(ch=>{
+  const option=document.createElement("option");option.value=ch.channel_id;option.textContent=ch.channel_title||ch.channel_id;select.append(option);
+ });
+ if(previous)select.value=previous;
+ $("youtube-candidates").replaceChildren();
+ const candidates=data.candidates||[];
+ if(!candidates.length){const emptyCard=document.createElement("p");emptyCard.className="helper";emptyCard.textContent="Noch keine Kandidaten gefunden. API-Schlüssel speichern und „Jetzt Trends prüfen“ anklicken."; $("youtube-candidates").append(emptyCard)}
+ candidates.slice(0,40).forEach(candidate=>{
+  const item=document.createElement("div");item.className="result";
+  const title=document.createElement("b");title.textContent=candidate.title||"Unbekanntes Video";
+  const channel=document.createElement("small");channel.textContent=(candidate.channel_title||"Unbekannter Kanal")+" · "+Number(candidate.views||0).toLocaleString("de-DE")+" Aufrufe · "+Number(candidate.view_growth_per_hour||candidate.lifetime_views_per_hour||0).toLocaleString("de-DE")+" Aufrufe/Stunde";
+  const meta=document.createElement("small");meta.textContent="Veröffentlicht: "+(candidate.published_at||"unbekannt")+" · "+(candidate.authorized?"Creator-Freigabe hinterlegt":"Freigabe fehlt")+(candidate.status==="skipped"?" · übersprungen":"");
+  const link=document.createElement("a");link.href=candidate.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Auf YouTube ansehen ↗";
+  item.append(title,channel,meta,link);
+  if(candidate.authorized && candidate.status!=="skipped" && candidate.status!=="processed"){
+   const use=document.createElement("button");use.className="secondary";use.textContent="Für Originaldatei auswählen";
+   use.onclick=()=>{$("creator-channel-select").value=candidate.channel_id;$("creator-video-id").value=candidate.video_id;};
+   item.append(use);
+  }else if(!candidate.authorized && candidate.status!=="skipped"){
+   const approve=document.createElement("button");approve.className="secondary";approve.textContent="Kanal mit bestätigter Erlaubnis freigeben";
+   approve.onclick=async()=>{
+    if(!$("youtube-rights-confirm").checked||!$("youtube-external-confirm").checked){$("youtube-status").textContent="Bitte beide Erlaubnisse bestätigen. Nur eine mündliche allgemeine Ermutigung reicht nicht automatisch für externe Veröffentlichung.";return}
+    try{await youtubeApi("/api/youtube/channel","POST",{channel_id:candidate.channel_id,channel_title:candidate.channel_title,rights_confirmed:true,external_publish_confirmed:true,policy_note:$("youtube-policy-note").value.trim()});await refreshYoutube()}
+    catch(e){$("youtube-status").textContent=e.message}
+   };
+   item.append(approve);
+  }
+  $("youtube-candidates").append(item);
+ });
+}
+async function refreshYoutube(){try{const data=await youtubeApi("/api/youtube/status");renderYoutube(data);await refreshPublishQueue()}catch(e){$("youtube-status").textContent="YouTube-Trendscanner: "+e.message}}
+async function refreshPublishQueue(){
+ try{
+  const data=await youtubeApi("/api/publish-queue");
+  const root=$("publish-queue");root.replaceChildren();
+  const items=data.queue||[];
+  if(!items.length){const p=document.createElement("p");p.className="helper";p.textContent="Noch keine exportfertigen Clips.";root.append(p);return}
+  items.slice().sort((a,b)=>a.scheduled_epoch-b.scheduled_epoch).forEach(entry=>{
+   const item=document.createElement("div");item.className="result";
+   const title=document.createElement("b");title.textContent=(entry.channel_title||"Creator")+" · "+(entry.title||entry.name||"Highlight");
+   const meta=document.createElement("small");meta.textContent="Geplant: "+new Date(entry.scheduled_epoch*1000).toLocaleString("de-DE")+" · "+entry.duration+" s · Qualitätssignal "+entry.quality_score+" · Status: "+entry.status;
+   const link=document.createElement("a");link.href=API+"/api/download/"+String(entry.file).split("/").map(encodeURIComponent).join("/");link.textContent="MP4-Clip öffnen / speichern ↗";link.target="_blank";link.rel="noopener noreferrer";
+   item.append(title,meta,link);
+   if(entry.status==="ready"){
+    const posted=document.createElement("button");posted.className="secondary";posted.textContent="Nach manuellem TikTok-Upload abhaken";
+    posted.onclick=async()=>{try{await youtubeApi("/api/publish-queue/"+entry.clip_id+"/mark-posted","POST",{});await refreshPublishQueue()}catch(e){$("creator-process-status").textContent=e.message}};
+    const skip=document.createElement("button");skip.className="secondary";skip.textContent="Überspringen";
+    skip.onclick=async()=>{try{await youtubeApi("/api/publish-queue/"+entry.clip_id+"/skip","POST",{});await refreshPublishQueue()}catch(e){$("creator-process-status").textContent=e.message}};
+    item.append(posted,skip);
+   }
+   root.append(item);
+  });
+ }catch(e){$("publish-queue").textContent=e.message}
+}
+$("youtube-save").addEventListener("click",async()=>{
+ const api_key=$("youtube-api-key").value.trim();if(!api_key){$("youtube-status").textContent="Bitte den YouTube Data API-Schlüssel eintragen.";return}
+ try{await youtubeApi("/api/youtube/config","POST",{api_key,interval_minutes:Number($("youtube-interval").value)});$("youtube-api-key").value="";await refreshYoutube();$("youtube-status").textContent+="\nAPI-Schlüssel lokal gespeichert."}
+ catch(e){$("youtube-status").textContent=e.message}
+});
+$("youtube-scan").addEventListener("click",async()=>{
+ $("youtube-scan").disabled=true;$("youtube-status").textContent="Deutsches YouTube-Gaming-Chart wird abgerufen …";
+ try{const result=await youtubeApi("/api/youtube/scan","POST");await refreshYoutube();$("youtube-status").textContent+="\nPrüfung abgeschlossen: "+result.videos_in_chart+" Videos im Chart, "+result.german_candidates+" deutsche Kandidaten."}
+ catch(e){$("youtube-status").textContent=e.message}
+ finally{$("youtube-scan").disabled=false}
+});
+$("youtube-toggle").addEventListener("click",async()=>{
+ try{const current=await youtubeApi("/api/youtube/status");await youtubeApi("/api/youtube/config","POST",{enabled:!current.enabled,interval_minutes:Number($("youtube-interval").value)});await refreshYoutube()}
+ catch(e){$("youtube-status").textContent=e.message}
+});
+$("creator-process").addEventListener("click",async()=>{
+ const channel_id=$("creator-channel-select").value;
+ const video_id=$("creator-video-id").value.trim();
+ const file=$("creator-media-file").files[0];
+ if(!channel_id){$("creator-process-status").textContent="Bitte zuerst einen freigegebenen Kanal auswählen.";return}
+ if(!video_id){$("creator-process-status").textContent="Bitte die Video-ID eines Trend-Kandidaten eintragen.";return}
+ if(!file){$("creator-process-status").textContent="Bitte die Originaldatei auswählen, die der Creator bereitgestellt hat.";return}
+ if(!$("creator-file-rights").checked){$("creator-process-status").textContent="Bitte bestätigen, dass der Creator diese Originaldatei zur Bearbeitung bereitgestellt hat.";return}
+ const form=new FormData();form.append("channel_id",channel_id);form.append("video_id",video_id);form.append("video",file);form.append("count",$("creator-clip-count").value);form.append("duration",$("creator-clip-duration").value);form.append("rights_confirmed","true");
+ $("creator-process").disabled=true;$("creator-process-status").textContent="Originaldatei wird lokal analysiert. Transkription und Schnitt können je nach Länge einige Zeit benötigen.";
+ try{
+  const token=getToken();if(!token)throw new Error("Bitte zuerst das ClipPilot-Verbindungstoken speichern.");
+  const response=await fetch(API+"/api/creator-media/process",{method:"POST",headers:{"X-ClipPilot-Token":token},body:form});
+  let result;try{result=await response.json()}catch{result={}}
+  if(!response.ok)throw new Error(result.detail||"Verarbeitung fehlgeschlagen.");
+  $("creator-process-status").textContent=result.message||"Clips wurden erstellt.";
+  $("creator-media-file").value="";$("creator-file-rights").checked=false;
+  await refreshPublishQueue();
+ }catch(e){$("creator-process-status").textContent="Fehler: "+e.message}
+ finally{$("creator-process").disabled=false}
+});
+if(!location.hostname.endsWith("github.io")){refreshYoutube();setInterval(refreshYoutube,30000)}
 
 </script></body></html>
