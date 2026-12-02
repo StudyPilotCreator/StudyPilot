@@ -100,3 +100,27 @@ Diese Version ergänzt einen persistenten Auto-Worker im lokalen Mac-Server und 
 6. Entfernen/stoppen: bash Stop_ClipPilot_Autostart.command.
 
 Der Mac darf nicht in den Ruhezustand wechseln, wenn Auto-Jobs laufen sollen. Display ausschalten ist in Ordnung; Schlafen verhindern muss separat in macOS aktiviert werden. Der LaunchAgent startet erst nach Benutzeranmeldung.
+
+
+## ClipPilot 2.5.0 Preview 1 — Twitch-Monitor
+
+Diese Vorschau baut auf 2.4.7 auf und ergänzt unter `/mobile` ein Twitch Auto Studio:
+
+- Twitch-Developer-App über Client ID und Client Secret verbinden.
+- Freigegebene Twitch-Kanäle anhand ihrer Kanal-URL hinzufügen.
+- Alle zwei Stunden öffentlichen Live-Status und neue Archiv-VODs über die offizielle Twitch-Helix-API erkennen.
+- Neue VOD-IDs dauerhaft speichern, damit dieselbe VOD nicht erneut eingereiht wird.
+- Kanalstatus, neue VODs, Warteschlange und Scan-Verlauf im mobilen Dashboard sehen.
+- Einstellungen, Queue und Verlauf lokal unter `~/.clippilot/` speichern.
+
+**Wichtig: Dies ist zunächst die Twitch-Erkennungsstufe, noch nicht der vollständige Clipper.** Diese Vorschau lädt keine kompletten VODs herunter, analysiert keine Highlights, erzeugt noch keine Twitch-MP4-Clips und veröffentlicht nicht automatisch bei TikTok. Die offizielle Twitch-API bietet zwar „Create Clip From VOD“, verlangt dafür aber den Scope `editor:manage:clips` und einen Benutzer, der Editor des jeweiligen Kanals ist. Eine allgemeine Clipping-Erlaubnis ersetzt diese technische Berechtigung nicht.
+
+Die spätere TikTok-Veröffentlichung erfordert eine registrierte und geprüfte App sowie den genehmigten Scope `video.publish`. Bis dahin werden keine Videos automatisch veröffentlicht.
+
+### Twitch-Einrichtung
+
+Siehe [TWITCH_SETUP.md](TWITCH_SETUP.md). Das Client Secret wird ausschließlich lokal in `~/.clippilot/twitch_config.json` gespeichert und nicht an das Dashboard zurückgegeben. Teile es nicht in Screenshots, Chats oder GitHub.
+
+### Update-Skript in dieser Vorschau
+
+Das Update-Skript bezieht die Programmdateien ausdrücklich aus dem Branch `clipilot-2.5-twitch-auto`. Nach einem späteren Merge kann die Quelle auf `main` umgestellt werden.
