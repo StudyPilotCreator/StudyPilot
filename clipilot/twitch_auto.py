@@ -98,11 +98,12 @@ def _channel_login(value: str) -> str:
     try:
         parsed = urlsplit(raw)
         host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
     except ValueError as exc:
         raise HTTPException(400, "Der Twitch-Link ist ungültig.") from exc
     if parsed.scheme != "https" or host not in {"twitch.tv", "www.twitch.tv", "m.twitch.tv"}:
         raise HTTPException(400, "Bitte einen normalen https://www.twitch.tv/Kanal-Link verwenden.")
-    if parsed.username or parsed.password or parsed.port not in (None, 443):
+    if parsed.username or parsed.password or port not in (None, 443):
         raise HTTPException(400, "Dieser Twitch-Link wird aus Sicherheitsgründen nicht unterstützt.")
     parts = [part for part in parsed.path.split("/") if part]
     if len(parts) != 1 or not re.fullmatch(r"[A-Za-z0-9_]{1,25}", parts[0]):
