@@ -1019,9 +1019,10 @@ def auto_status(x_clippilot_token: Optional[str] = Header(None)):
 @app.post("/api/auto/config")
 async def auto_config_update(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
+    if payload.get("enabled") is True:
+        raise HTTPException(410, "Der alte URL-Autoworker ist in ClipPilot 2.6 deaktiviert. Verwende YouTube Trend Studio und Creator-Originaldateien.")
     config = read_auto_config()
-    if "enabled" in payload:
-        config["enabled"] = bool(payload["enabled"])
+    config["enabled"] = False
     if "interval_seconds" in payload:
         config["interval_seconds"] = max(3600, min(86400, int(payload["interval_seconds"])))
     if "clips_per_video" in payload:
@@ -1043,6 +1044,7 @@ async def auto_config_update(payload: dict, x_clippilot_token: Optional[str] = H
 @app.post("/api/auto/source")
 async def auto_source_add(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
+    raise HTTPException(410, "YouTube-Link-Quellen sind in ClipPilot 2.6 für die automatische Verarbeitung deaktiviert. Nutze Creator-Originaldateien.")
     if not payload.get("rights_confirmed"):
         raise HTTPException(400, "Bestätige bitte, dass du die Rechte oder Erlaubnis zur Verarbeitung und Veröffentlichung dieser Quelle hast.")
     url = validate_youtube_url(str(payload.get("url", "")))
