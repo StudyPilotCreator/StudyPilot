@@ -1,0 +1,51 @@
+name: ClipPilot 2.6 YouTube Trend checks
+on:
+  push:
+    branches:
+      - clippilot-2.4.7
+      - clipilot-2.5-twitch-auto
+      - clipilot-2.6-youtube-trends
+  pull_request:
+    paths:
+      - "clipilot/**"
+      - ".github/workflows/test-clipilot.yml"
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python syntax check
+        run: python -m py_compile clipilot/server.py clipilot/twitch_auto.py clipilot/youtube_trends.py
+      - name: JavaScript syntax check for mobile dashboard
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("clipilot/mobile.html").read_text()
+          scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in mobile.html")
+          Path("/tmp/clippilot-mobile.js").write_text("\n".join(scripts))
+          PY
+          node --check /tmp/clippilot-mobile.js
+      - name: Check expected Auto Studio routes and UI controls
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          server = Path("clipilot/server.py").read_text()
+          mobile = Path("clipilot/mobile.html").read_text()
+          twitch = Path("clipilot/twitch_auto.py").read_text()
+          youtube = Path("clipilot/youtube_trends.py").read_text()
+          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler"]
+          required_twitch = ["/api/twitch/status", "/api/twitch/channel", "/api/twitch/scan", "async def scheduler_loop"]
+          required_youtube = ["/api/youtube/status", "/api/youtube/config", "/api/youtube/scan", "mostPopular", '"regionCode": "DE"', "find_authorized_channel"]
+          required_server_v26 = ["/api/creator-media/process", "/api/publish-queue", "quality_score", "sha256"]
+          required_ui = ["auto-toggle", "auto-run", "auto-source", "auto-rights", "twitch-auto-card", "twitch-client-id", "twitch-channel-url", "twitch-scan", "twitch-queue", "youtube-trend-studio", "youtube-api-key", "youtube-scan", "creator-process", "publish-queue"]
+          missing = [item for item in required_server if item not in server] + [item for item in required_twitch if item not in twitch] + [item for item in required_youtube if item not in youtube] + [item for item in required_server_v26 if item not in server] + [item for item in required_ui if item not in mobile]
+          if missing:
+              raise SystemExit("Missing Auto Studio pieces: " + ", ".join(missing))
+          print("ClipPilot 2.6 YouTube Trend Studio static checks passed.")
+          PY
