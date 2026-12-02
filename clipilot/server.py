@@ -145,7 +145,8 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
-        "link_only": True,
+        "link_only": False,
+        "source_modes": ["legacy_manual_url", "creator_supplied_original_file"],
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
         "ffmpeg_path": ffmpeg_bin,
@@ -1101,21 +1102,16 @@ async def auto_cycle(force=False):
 
 
 async def auto_scheduler():
+    # 2.6 no longer automatically downloads arbitrary URLs. The old saved
+    # 2.4.7 configuration is explicitly paused during upgrade.
+    config = read_auto_config()
+    if config.get("enabled"):
+        config["enabled"] = False
+        config["next_run"] = None
+        write_auto_config(config)
+        auto_log({"event": "legacy_worker_paused", "reason": "ClipPilot 2.6 uses creator-supplied original media."})
     while True:
-        config = read_auto_config()
-        if config.get("enabled") and config.get("sources"):
-            due = config.get("next_run")
-            # If no due time was persisted, begin one cycle immediately.
-            if not due:
-                await auto_cycle()
-            else:
-                try:
-                    parsed_due = time.mktime(time.strptime(due, "%Y-%m-%dT%H:%M:%S%z"))
-                    if time.time() >= parsed_due:
-                        await auto_cycle()
-                except Exception:
-                    await auto_cycle()
-        await asyncio.sleep(15)
+        await asyncio.sleep(30)
 
 
 @app.on_event("startup")
@@ -1202,6 +1198,7 @@ def auto_source_delete(source_index: int, x_clippilot_token: Optional[str] = Hea
 @app.post("/api/auto/run-now")
 async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
+    raise HTTPException(410, "Der alte URL-Autoworker ist in ClipPilot 2.6 deaktiviert. Verwende YouTube Trend Studio und Creator-Originaldateien.")
     config = read_auto_config()
     if not config.get("sources"):
         raise HTTPException(400, "Bitte zuerst eine freigegebene Quelle hinzufügen.")
