@@ -25,7 +25,7 @@ jobs:
           server = Path("clipilot/server.py").read_text()
           mobile = Path("clipilot/mobile.html").read_text()
           twitch = Path("clipilot/twitch_auto.py").read_text()
-          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler", "/api/twitch/status", "/api/twitch/channel", "/api/twitch/scan", "async def scheduler_loop"]
+          required_server = ["/api/auto/status", "/api/auto/config", "/api/auto/source", "/api/auto/run-now", "async def auto_scheduler"]
           required_twitch = ["/api/twitch/status", "/api/twitch/channel", "/api/twitch/scan", "async def scheduler_loop"]
           required_ui = ["auto-toggle", "auto-run", "auto-source", "auto-rights", "twitch-auto-card", "twitch-client-id", "twitch-channel-url", "twitch-scan", "twitch-queue"]
           missing = [item for item in required_server if item not in server] + [item for item in required_twitch if item not in twitch] + [item for item in required_ui if item not in mobile]
