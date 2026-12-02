@@ -19,6 +19,18 @@ jobs:
           python-version: "3.13"
       - name: Python syntax check
         run: python -m py_compile clipilot/server.py clipilot/twitch_auto.py clipilot/youtube_trends.py
+      - name: JavaScript syntax check for mobile dashboard
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("clipilot/mobile.html").read_text()
+          scripts = re.findall(r"<script[^>]*>([\\s\\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in mobile.html")
+          Path("/tmp/clippilot-mobile.js").write_text("\\n".join(scripts))
+          PY
+          node --check /tmp/clippilot-mobile.js
       - name: Check expected Auto Studio routes and UI controls
         run: |
           python - <<'PY'
