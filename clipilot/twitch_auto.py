@@ -40,6 +40,7 @@ DEFAULT_STATE = {
     "seen_vod_ids": [],
 }
 _APP_TOKEN = None
+_APP_TOKEN_CLIENT_ID = None
 _APP_TOKEN_EXPIRES = 0.0
 _SCAN_LOCK = threading.Lock()
 
@@ -126,13 +127,13 @@ def _read_response(request: Request) -> dict:
 
 
 def _app_token() -> tuple[str, str]:
-    global _APP_TOKEN, _APP_TOKEN_EXPIRES
+    global _APP_TOKEN, _APP_TOKEN_CLIENT_ID, _APP_TOKEN_EXPIRES
     config = read_config()
     client_id = str(config.get("client_id", "")).strip()
     client_secret = str(config.get("client_secret", "")).strip()
     if not client_id or not client_secret:
         raise RuntimeError("Bitte zuerst Twitch Client ID und Client Secret hinterlegen.")
-    if _APP_TOKEN and time.time() < _APP_TOKEN_EXPIRES - 90:
+    if _APP_TOKEN and _APP_TOKEN_CLIENT_ID == client_id and time.time() < _APP_TOKEN_EXPIRES - 90:
         return client_id, _APP_TOKEN
 
     body = urlencode({
@@ -151,6 +152,7 @@ def _app_token() -> tuple[str, str]:
     if not token:
         raise RuntimeError("Twitch hat kein App-Token zurückgegeben. Prüfe Client ID und Secret.")
     _APP_TOKEN = token
+    _APP_TOKEN_CLIENT_ID = client_id
     _APP_TOKEN_EXPIRES = time.time() + int(token_data.get("expires_in", 3600))
     return client_id, token
 
@@ -257,6 +259,7 @@ def scan_once() -> dict:
                 _log("channel_scan_failed", channel=login, error=str(exc)[:350])
 
         state["seen_vod_ids"] = list(seen)[-10000:]
+        state["queue"] = state.get("queue", [])[-500:]
         state["channels_status"] = statuses
         state["last_scan"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         state["next_scan_epoch"] = time.time() + max(30, int(config.get("interval_minutes", 120))) * 60
