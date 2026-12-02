@@ -45,22 +45,22 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
 </section>
 
 <section class="card" id="auto-card">
-  <b>⚙ Auto Studio · 2.4.7</b>
-  <p class="helper">Automatische Verarbeitung deiner freigegebenen Video-Links. ClipPilot arbeitet die Liste der Reihe nach ab und erstellt pro Quelle 2 Clips. Die Quelle wird nicht endlos wiederholt.</p>
+  <b>⚙ Legacy Auto · deaktiviert in 2.6</b>
+  <p class="helper">Dieser ältere URL-Autoworker wurde in 2.6 deaktiviert. Verwende stattdessen YouTube Trend Studio und Originaldateien, die Creator dir direkt bereitstellen.</p>
   <label class="label" for="auto-source" style="margin-top:14px">Freigegebener YouTube-Video-Link</label>
   <input id="auto-source" class="input" type="url" placeholder="https://youtu.be/..." autocapitalize="off">
   <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
     <input id="auto-rights" type="checkbox" style="margin-top:2px">
     Ich habe die Rechte oder Erlaubnis zur Verarbeitung und Veröffentlichung dieses Videos.
   </label>
-  <button id="auto-add" class="secondary" type="button">Quelle hinzufügen</button>
+  <button id="auto-add" class="secondary" type="button" disabled>In 2.6 deaktiviert</button>
   <div class="grid">
     <div class="field"><label for="auto-count">Clips pro Quelle</label><select id="auto-count"><option value="1">1 Clip</option><option value="2" selected>2 Clips</option><option value="3">3 Clips</option></select></div>
     <div class="field"><label for="auto-duration">Clip-Länge</label><select id="auto-duration"><option value="30">30 Sek.</option><option value="45" selected>45 Sek.</option><option value="60">60 Sek.</option><option value="70">70 Sek.</option></select></div>
   </div>
   <div style="display:flex;gap:8px;margin-top:12px">
-    <button id="auto-toggle" class="btn" type="button" style="margin:0">Auto starten</button>
-    <button id="auto-run" class="secondary" type="button">Jetzt verarbeiten</button>
+    <button id="auto-toggle" class="btn" type="button" style="margin:0" disabled>Deaktiviert</button>
+    <button id="auto-run" class="secondary" type="button" disabled>Deaktiviert</button>
   </div>
   <div id="auto-status" class="status">Auto-Modus: nicht eingerichtet.</div>
   <div id="auto-sources" style="margin-top:10px"></div>
