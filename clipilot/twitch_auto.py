@@ -209,7 +209,7 @@ def scan_once() -> dict:
                     "user_id": user_id,
                     "type": "archive",
                     "sort": "time",
-                    "period": "week",
+                    "period": "all",
                     "first": 5,
                 })
                 videos = video_response.get("data", [])
