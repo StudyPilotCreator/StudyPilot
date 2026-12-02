@@ -28,20 +28,22 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
 <h1>Aus langen Videos<br><em>starke Clips.</em></h1>
 <p class="intro">YouTube-Link einfügen, Highlights auswählen lassen und fertige Shorts mit Untertiteln erhalten. Kein manuelles Herunterladen oder Hochladen der Originaldatei.</p>
 <section class="card">
-<label class="label" for="url">Dein YouTube-Link</label>
-<input id="url" class="input" type="url" placeholder="https://youtu.be/..." autocomplete="url" autocapitalize="off">
-<p class="helper">Für öffentliche Videos brauchst du kein YouTube Premium. Private oder zugangsbeschränkte Videos werden nicht freigeschaltet.</p>
+<b>Manueller YouTube-Link-Modus · deaktiviert in 2.6</b>
+<p class="helper">Der frühere automatische Videoabruf über YouTube-Links ist in dieser Version ausgeschaltet. Für ClipPilot 2.6 nutzt du den offiziellen Trend-Scanner und Originaldateien, die Creator dir direkt bereitstellen.</p>
+<label class="label" for="url">Alter YouTube-Link-Modus</label>
+<input id="url" class="input" type="url" placeholder="In Version 2.6 deaktiviert" autocomplete="url" autocapitalize="off" disabled>
+<p class="helper">Verarbeitung über diesen Link ist deaktiviert. Verwende stattdessen die Creator-Originaldatei im YouTube Trend Studio.</p>
 <div class="grid">
-<div class="field"><label for="count">Wie viele Clips?</label><select id="count"><option value="1">1 Clip</option><option value="3" selected>3 Clips</option><option value="5">5 Clips</option></select></div>
-<div class="field"><label for="duration">Clip-Länge</label><select id="duration"><option value="30">30 Sekunden</option><option value="45" selected>45 Sekunden</option><option value="60">60 Sekunden</option><option value="70">70 Sekunden</option></select></div>
+<div class="field"><label for="count">Wie viele Clips?</label><select id="count" disabled><option value="1">1 Clip</option><option value="3" selected>3 Clips</option><option value="5">5 Clips</option></select></div>
+<div class="field"><label for="duration">Clip-Länge</label><select id="duration" disabled><option value="30">30 Sekunden</option><option value="45" selected>45 Sekunden</option><option value="60">60 Sekunden</option><option value="70">70 Sekunden</option></select></div>
 </div>
 <details id="setup"><summary>Einmalige Verbindung einrichten / Token ändern</summary>
 <input id="token" class="input" type="password" placeholder="Token aus dem Mac-Terminal" autocomplete="off" style="margin-top:12px">
-<p class="helper">Das Token wird nach erfolgreicher Prüfung auf diesem iPhone gespeichert. Danach reicht bei der nächsten Nutzung der YouTube-Link.</p>
+<p class="helper">Das Token wird nach erfolgreicher Prüfung in diesem Browser gespeichert. Für den API-Schlüssel und vertrauliche Einstellungen nutze das lokale Dashboard direkt auf deinem Mac.</p>
 <button id="save" class="secondary" type="button">Verbindung prüfen und speichern</button><button id="clear" class="secondary" type="button">Token löschen</button>
 </details>
-<button id="go" class="btn">✦ Highlights erstellen</button>
-<div id="status" class="status">Bereit. Füge einen YouTube-Link ein.</div><div id="results"></div>
+<button id="go" class="btn" disabled>In Version 2.6 deaktiviert</button>
+<div id="status" class="status">Nutze YouTube Trend Studio weiter unten.</div><div id="results"></div>
 </section>
 
 <section class="card" id="auto-card">
