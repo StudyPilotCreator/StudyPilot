@@ -259,12 +259,7 @@ def scan_once() -> dict:
             and _parse_utc(item.get("last_seen", "")) >= now - 7 * 86400
         ]
         merged.extend(existing_unseen)
-        merged.sort(key=lambda item: (
-            item.get("status") == "skipped",
-            item.get("trend_score", 0),
-            item.get("views", 0),
-        ), reverse=False)
-        merged.sort(key=lambda item: float(item.get("trend_score", 0)), reverse=True)
+        merged.sort(key=lambda item: (item.get("status") == "skipped", -float(item.get("trend_score", 0)), -int(item.get("views", 0))))
         state["candidates"] = merged[:300]
         state["view_snapshots"] = snapshots
         state["last_scan"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
