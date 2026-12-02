@@ -131,15 +131,16 @@ def _youtube_get(path: str, params: dict) -> dict:
 def _language_for(snippet: dict) -> tuple[str, str]:
     audio = str(snippet.get("defaultAudioLanguage") or "").lower()
     declared = str(snippet.get("defaultLanguage") or "").lower()
-    if audio.startswith("de") or declared.startswith("de"):
-        return "de", "metadata"
-    if audio.startswith("en") or declared.startswith("en"):
-        return "en", "metadata"
+    if audio.startswith("de"):
+        return "de", "audio-metadata"
+    if audio.startswith("en"):
+        return "en", "audio-metadata"
 
+    tags = snippet.get("tags") or []
     text = " ".join([
         str(snippet.get("title", "")),
         str(snippet.get("description", ""))[:1800],
-        " ".join(str(tag) for tag in snippet.get("tags", [])[:30]),
+        " ".join(str(tag) for tag in tags[:30]),
     ]).lower()
     words = re.findall(r"\b[\wäöüß']+\b", text)
     de = sum(word in GERMAN_MARKERS for word in words)
@@ -148,8 +149,11 @@ def _language_for(snippet: dict) -> tuple[str, str]:
         return "de", "text-heuristic"
     if en >= 2 and en >= de + 2:
         return "en", "text-heuristic"
+    if declared.startswith("de"):
+        return "de", "metadata-fallback"
+    if declared.startswith("en"):
+        return "en", "metadata-fallback"
     return "unknown", "uncertain"
-
 
 def _parse_utc(value: str) -> float:
     try:
@@ -251,7 +255,6 @@ def scan_once() -> dict:
                 if old.get("status") in {"skipped", "media_received", "processed"}
                 else candidate["status"]
             )
-            candidate["authorized"] = candidate["authorized"] or bool(old.get("authorized"))
             merged.append(candidate)
         existing_unseen = [
             item for video_id, item in previous_candidates.items()
