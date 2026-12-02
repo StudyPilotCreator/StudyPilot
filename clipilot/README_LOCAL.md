@@ -124,3 +124,31 @@ Siehe [TWITCH_SETUP.md](TWITCH_SETUP.md). Das Client Secret wird ausschließlich
 ### Update-Skript in dieser Vorschau
 
 Das Update-Skript bezieht die Programmdateien ausdrücklich aus dem Branch `clipilot-2.5-twitch-auto`. Nach einem späteren Merge kann die Quelle auf `main` umgestellt werden.
+
+
+## ClipPilot 2.6.0 Preview 1 — YouTube Trend Studio
+
+Die 2.6-Vorschau ergänzt den bisherigen lokalen Editor und das Twitch-Monitor-Modul um einen YouTube-Trendmonitor:
+
+- Offizielles YouTube Data API Gaming-\`mostPopular\`-Chart für Deutschland abfragen.
+- Deutsche Sprache anhand der verfügbaren Video-Sprachmetadaten und einer vorsichtigen Text-Heuristik erkennen.
+- Wiederholte Aufruf-Snapshots vergleichen, um eine beobachtete Aufrufzunahme pro Stunde zu berechnen.
+- Trend-Kandidaten, Freigaben und Scan-Zeitplan im mobilen Dashboard anzeigen.
+- Creator-Kanäle nur nach ausdrücklicher Erlaubnis zum Bearbeiten und zur externen Veröffentlichung freigeben.
+- Originaldateien, die Creator direkt bereitstellen, lokal analysieren und in 9:16-Clips umwandeln.
+- Gleiche Video-IDs und identische Originaldatei-Hashes nicht erneut verarbeiten.
+- Clips in eine Export-Warteschlange legen, mit einem Slot alle 30 Minuten.
+
+**Wichtige Grenzen:** Seit 21. Juli 2025 zeigt \`mostPopular\` nicht mehr das frühere allgemeine Trending-Angebot, sondern Charts für Musik, Filme und Gaming. ClipPilot nutzt das Gaming-Chart für Deutschland; damit werden nicht alle Creator oder deutschsprachigen Streamer gefunden. Der YouTube-Trendmonitor liest nur Metadaten und lädt keine YouTube-Videodateien herunter. Für die Verarbeitung muss der Creator die Originaldatei direkt bereitstellen. Siehe [YOUTUBE_SETUP.md](YOUTUBE_SETUP.md).
+
+Die Export-Warteschlange veröffentlicht nicht automatisch bei TikTok. TikToks offizielle Content-Sharing-Richtlinien verbieten einen App-Anwendungsfall, der beliebige Inhalte von anderen Plattformen kopiert; Direct Post benötigt außerdem App-Prüfung und genehmigte Berechtigungen. Die 30-Minuten-Abstände sind daher eine **manuelle Export-/Veröffentlichungsplanung**, keine automatische Posting-Zusage.
+
+### Einrichtung
+
+1. ClipPilot mit \`bash Update_ClipPilot.command\` aktualisieren (lädt die 2.6-Vorschau aus dem entsprechenden Branch).
+2. Server neu starten.
+3. Im lokalen Dashboard auf dem Mac YouTube Data API v3 Key eintragen.
+4. Trendscan starten oder den 2-Stunden-Auto-Scan einschalten.
+5. Nur Creator mit ausdrücklicher Clip- und externer Veröffentlichungsfreigabe freischalten.
+6. Den Originalvideofile direkt vom Creator beziehen und unter „Originaldatei des Creators verarbeiten“ analysieren lassen.
+
