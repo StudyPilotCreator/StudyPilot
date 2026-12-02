@@ -1,21 +1,19 @@
-# ClipPilot — YouTube-Link zu Shorts (Mac + iPhone)
+# ClipPilot 2.6 — YouTube Trend Studio & Creator Clips (Mac + iPhone)
 
-## So funktioniert es
+## Aktueller Ablauf in Version 2.6
 
-1. YouTube-Link einfügen.
-2. Clip-Anzahl und Länge wählen.
-3. Auf "Highlights erstellen" tippen.
-4. Fertige 9:16-MP4-Clips mit Untertiteln ansehen oder speichern.
+1. YouTube Data API v3 im YouTube Trend Studio verbinden.
+2. ClipPilot scannt das offizielle deutsche Gaming-`mostPopular`-Chart und zeigt deutschsprachige Trend-Kandidaten.
+3. Nur Creator mit ausdrücklicher Erlaubnis zum Schneiden und zur externen Veröffentlichung freigeben.
+4. Die Originalvideodatei direkt vom Creator erhalten und im Dashboard hochladen.
+5. ClipPilot analysiert das Original lokal, erstellt 9:16-Clips mit Untertiteln und legt sie in die Export-Warteschlange.
+6. Die Warteschlange plant einen Clip pro 30-Minuten-Slot. Du prüfst den Clip und veröffentlichst ihn anschließend manuell.
 
-Du musst das Originalvideo **nicht selbst herunterladen oder hochladen**. ClipPilot ruft das Video über den Link automatisch ab. Für öffentlich erreichbare Videos ist kein YouTube Premium erforderlich. Während der Verarbeitung wird auf dem Mac eine temporäre Arbeitskopie angelegt und danach wieder gelöscht.
+**Wichtig:** Version 2.6 lädt keine YouTube-Videos über ihre URL herunter. Die Trend-API liest nur Metadaten; die Originaldatei muss vom Creator direkt bereitgestellt werden. Das frühere Link-Download-Feature ist in 2.6 deaktiviert. YouTube bietet seit Juli 2025 kein allgemeines Trending-Chart über die Data API mehr; das offizielle `mostPopular`-Chart umfasst Musik-, Film- und Gaming-Charts. ClipPilot verwendet das Gaming-Chart für Deutschland und findet daher nicht alle deutschsprachigen Streamer oder YouTuber.
 
-## Wichtige Einschränkung
+Die Videobearbeitung läuft lokal auf deinem Mac. Der Mac muss eingeschaltet sein und ClipPilot muss laufen. Der Mac darf nicht schlafen, wenn automatische Trend-Scans aktiv sein sollen.
 
-Die Website-Oberfläche allein verarbeitet keine Videos. Die eigentliche Verarbeitung läuft lokal auf deinem Mac. Der Mac muss eingeschaltet sein und ClipPilot muss laufen. Es gibt derzeit **keinen kostenlosen, dauerhaft online verfügbaren Cloud-Server** für die Verarbeitung.
-
-YouTube kann den Abruf bei privaten, geschützten, nur für Mitglieder verfügbaren oder alters-/regionsbeschränkten Videos verhindern. ClipPilot umgeht solche Schutzmaßnahmen nicht. Bitte verarbeite nur Videos, die du selbst erstellt hast oder für die du die nötigen Rechte und Erlaubnisse hast, und beachte die Regeln der Plattform.
-
-## Installation auf dem Mac
+## ## Installation auf dem Mac
 
 Voraussetzung: macOS, Homebrew und Internetzugang. Das Installationsskript richtet ffmpeg-full (mit libass für eingebrannte Untertitel), Python 3.13, Deno, yt-dlp und die yt-dlp-EJS-Zusatzkomponenten ein.
 
@@ -28,7 +26,7 @@ Voraussetzung: macOS, Homebrew und Internetzugang. Das Installationsskript richt
 5. Lass das Terminal geöffnet. Beim Start wird ein Verbindungstoken angezeigt.
 6. Öffne auf deinem Mac http://127.0.0.1:8765.
 7. Öffne "Einmalige Verbindung einrichten", füge das Token aus dem Terminal ein und speichere die Verbindung.
-8. Danach genügt es, einen YouTube-Link einzufügen und "Highlights erstellen" anzuklicken.
+8. Öffne im Dashboard das YouTube Trend Studio. Die Originalvideodatei des Creators kannst du dort direkt auswählen und verarbeiten.
 
 Beim ersten Start kann Whisper sein Sprachmodell herunterladen. Das ist nicht der Download des YouTube-Videos durch dich, sondern die lokale Spracherkennungs-Komponente.
 
@@ -37,7 +35,7 @@ Beim ersten Start kann Whisper sein Sprachmodell herunterladen. Das ist nicht de
 Wenn ClipPilot bereits auf deinem Mac installiert ist, stoppe zuerst den Server mit Control + C. Führe dann im ClipPilot-Ordner aus:
    bash Update_ClipPilot.command
 
-Das Update lädt die aktuellen Programmdateien aus diesem Repository, prüft/erneuert die Python-Umgebung und installiert yt-dlp samt EJS-Komponenten. Danach mit bash Start_ClipPilot.command neu starten.
+Das Update lädt die aktuellen Programmdateien aus dem 2.6-Entwicklungszweig, prüft/erneuert die Python-Umgebung und aktualisiert die Komponenten. Danach mit bash Start_ClipPilot.command neu starten.
 
 ## Auf dem iPhone verwenden
 
@@ -46,13 +44,13 @@ Das Update lädt die aktuellen Programmdateien aus diesem Repository, prüft/ern
 3. Ermittle die lokale IP-Adresse deines Macs (WLAN-Einstellungen oder die Ausgabe im Start-Terminal).
 4. Öffne auf dem iPhone in Safari http://MAC-IP:8765/mobile und ersetze MAC-IP durch die angezeigte IP-Adresse.
 5. Trage das Token aus dem Mac-Terminal einmalig ein und speichere die Verbindung.
-6. Danach kannst du auf dem iPhone nur noch den YouTube-Link eingeben.
+6. Öffne das YouTube Trend Studio, prüfe die Kandidaten und lade eine Creator-Originaldatei hoch.
 
 Optional: Safari → Teilen → Zum Home-Bildschirm, um ClipPilot wie eine App zu öffnen.
 
 ## Verarbeitung und Qualität
 
-- YouTube-Linkabruf über yt-dlp mit Deno als JavaScript-Laufzeit und EJS-Zusatzkomponenten; bevorzugt wird Quellmaterial bis 1080p. Der Downloadpfad wird direkt aus den yt-dlp-Ergebnisdaten ausgelesen, auch nach dem Zusammenführen getrennter Bild- und Tonspuren. ClipPilot setzt weder ein eigenes Dateigrößenlimit noch eine feste maximale Videolänge. Der Download bleibt durch freien Speicherplatz auf dem Mac, Netzwerk und die Verfügbarkeit des Videos begrenzt.
+- Creator-Originaldateien werden lokal mit FFmpeg verarbeitet. Der direkte YouTube-Link-Download aus älteren Versionen ist in ClipPilot 2.6 deaktiviert; nutze nur Videodateien, die der Creator dir direkt bereitgestellt hat.
 - Transkription standardmäßig mit dem mehrsprachigen faster-whisper-Modell small, Beam Search (beam size 5), Sprachaktivitätserkennung und Wort-Zeitstempeln. Das verbessert die Erkennung gegenüber dem bisherigen base-Standard, benötigt aber mehr Rechenzeit. Bei sehr langen Videos kann die lokale Verarbeitung viele Stunden dauern; stelle vor dem Start genügend freien Speicherplatz und eine stabile Stromversorgung sicher. Bei Dialekten, Musik, mehreren gleichzeitig sprechenden Personen oder schlechter Tonqualität können weiterhin Fehler auftreten.
 - Wortgenaue, eingebrannte ASS-Untertitel: Die vollständige kurze Textzeile bleibt lesbar; das gerade gesprochene Wort wird zeitlich passend grün hervorgehoben. Die Zeilen bleiben einzeilig und werden nach Zeichenlänge und Sprechtempo gruppiert.
 - Zweisprachige Titelgenerierung (Deutsch/Englisch): ClipPilot nutzt die von Whisper erkannte Sprache und prüft zusätzlich die Sprache des jeweiligen Clips. Statt nur die ersten gesprochenen Wörter abzuschneiden, sucht es nach einer vollständigen, aussagekräftigen Aussage im gesamten Clip. Bei klar erkennbaren Hinweisen auf einen Fail, eine peinliche Situation, eine Enthüllung, eine Überraschung oder Humor werden kurze natürliche Formulierungen in derselben Sprache verwendet. Ohne eindeutigen Hinweis wird eine echte Transkript-Aussage bevorzugt; es wird kein konkretes Ereignis erfunden. Titel erscheinen etwa vier Sekunden oben mittig. Die Logik läuft lokal und regelbasiert, nicht über einen bezahlten Cloud-KI-Dienst; sie kann Kontext und Ironie daher nicht so gut verstehen wie ein großes generatives Sprachmodell.
