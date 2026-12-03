@@ -864,16 +864,10 @@ async def process_video(
     x_clippilot_token: Optional[str] = Header(None),
 ):
     auth(x_clippilot_token)
-    if not video.filename:
-        raise HTTPException(400, "Videodatei fehlt.")
-    source = INBOX / (secrets.token_hex(8) + "_" + safe_filename(video.filename))
-    try:
-        with source.open("wb") as target:
-            while chunk := await video.read(1024 * 1024):
-                target.write(chunk)
-        return process_source(source, count, duration, model)
-    finally:
-        source.unlink(missing_ok=True)
+    raise HTTPException(
+        410,
+        "Der alte Datei-Endpunkt ist deaktiviert. Verwende /api/manual/process mit Quellenlink und Rechtebestätigung."
+    )
 
 
 @app.get("/api/download/{file_path:path}")
