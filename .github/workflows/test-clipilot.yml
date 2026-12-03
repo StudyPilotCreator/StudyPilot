@@ -1,0 +1,59 @@
+name: ClipPilot 2.6.1 Manual Import checks
+on:
+  push:
+    branches:
+      - clippilot-2.4.7
+      - clipilot-2.5-twitch-auto
+      - clipilot-2.6-youtube-trends
+      - clipilot-2.6.1-manual-import
+  pull_request:
+    paths:
+      - "clipilot/**"
+      - ".github/workflows/test-clipilot.yml"
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python syntax check
+        run: python -m py_compile clipilot/server.py
+      - name: JavaScript syntax check for mobile dashboard
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("clipilot/mobile.html").read_text()
+          scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in mobile.html")
+          Path("/tmp/clippilot-mobile.js").write_text("\n".join(scripts))
+          PY
+          node --check /tmp/clippilot-mobile.js
+      - name: Check manual import routes and dashboard controls
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          server = Path("clipilot/server.py").read_text()
+          mobile = Path("clipilot/mobile.html").read_text()
+          required_server = [
+              "/api/manual/status", "/api/manual/process", "/api/manual/queue",
+              "/mark-posted", "validate_reference_url", "sha256", "scheduled_epoch",
+          ]
+          required_ui = [
+              "manual-import-studio", "manual-source-url", "manual-video-file",
+              "manual-process", "manual-publish-queue", "TikTok Upload öffnen",
+          ]
+          forbidden_live_wiring = [
+              "app.include_router(create_youtube_router",
+              "app.include_router(create_twitch_router",
+          ]
+          missing = [item for item in required_server if item not in server]
+          missing += [item for item in required_ui if item not in mobile]
+          present_forbidden = [item for item in forbidden_live_wiring if item in server]
+          if missing or present_forbidden:
+              raise SystemExit("Missing: " + ", ".join(missing) + "; forbidden: " + ", ".join(present_forbidden))
+          print("ClipPilot 2.6.1 Manual Import static checks passed.")
+          PY

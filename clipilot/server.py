@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import hashlib
+
+import asyncio
+import time
 import os
 import re
 import secrets
@@ -137,11 +141,12 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "1.3",
+        "version": "2.6.1-preview1",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
-        "link_only": True,
+        "link_only": False,
+        "source_modes": ["legacy_manual_url", "creator_supplied_original_file"],
         "yt_dlp_version": yt_dlp_version,
         "deno_available": bool(shutil.which("deno")),
         "ffmpeg_path": ffmpeg_bin,
@@ -801,6 +806,9 @@ def process_source(source: Path, count: int, duration: int, model_name: str):
                 "name": f"Highlight {index}",
                 "title": clip_title,
                 "duration": round(end - start, 1),
+                "start": round(start, 2),
+                "end": round(end, 2),
+                "quality_score": round(score_window(segments, start, end), 2),
                 "file": f"{job_id}/{clip_name}",
                 "has_video": True,
                 "has_audio": any(stream.get("codec_type") == "audio" for stream in output_streams),
@@ -839,140 +847,11 @@ async def process_link(
     x_clippilot_token: Optional[str] = Header(None),
 ):
     auth(x_clippilot_token)
-    youtube_url = validate_youtube_url(url)
-    temporary_prefix = INBOX / secrets.token_hex(8)
-    output_template = str(temporary_prefix) + ".%(ext)s"
-
-    try:
-        import yt_dlp
-
-        options = {
-            # Prefer a video stream (with or without embedded audio), merge audio if needed.
-            "format": "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
-            "format_sort": ["hasvid", "res:1080", "fps", "vcodec", "acodec"],
-            "outtmpl": output_template,
-            "merge_output_format": "mp4",
-            "quiet": False,
-            "no_warnings": False,
-            "noplaylist": True,
-            # No application-imposed maximum file size. Actual downloads remain
-            # limited by available disk space, network stability and source availability.
-            "socket_timeout": 60,
-            "retries": 10,
-            "fragment_retries": 10,
-            "extractor_retries": 5,
-            "force_ipv4": True,
-            "sleep_interval_requests": 1,
-        }
-
-        # Use yt-dlp's regular Python download flow. Its returned metadata includes
-        # the real final path after a possible video/audio merge.
-        with yt_dlp.YoutubeDL(options) as downloader:
-            downloaded_info = downloader.extract_info(youtube_url, download=True)
-
-        requested = downloaded_info.get("requested_downloads", []) if isinstance(downloaded_info, dict) else []
-        reported_paths = []
-        for item in requested:
-            candidate_path = item.get("filepath") or item.get("_filename")
-            if candidate_path:
-                reported_paths.append(Path(candidate_path))
-        final_path = downloaded_info.get("filepath") if isinstance(downloaded_info, dict) else None
-        if final_path:
-            reported_paths.append(Path(final_path))
-
-        candidates = []
-        seen_paths = set()
-        for candidate in reported_paths + list(INBOX.glob(temporary_prefix.name + ".*")):
-            try:
-                resolved = candidate.expanduser().resolve()
-            except Exception:
-                continue
-            if resolved in seen_paths or not resolved.is_file() or resolved.name.endswith(".part"):
-                continue
-            seen_paths.add(resolved)
-            candidates.append(resolved)
-
-        if not candidates:
-            raise HTTPException(
-                422,
-                "yt-dlp meldet keinen fertigen Downloadpfad. Prüfe im Terminal die yt-dlp-Meldungen direkt oberhalb dieses Fehlers."
-            )
-
-        video_candidates = []
-        probe_errors = []
-        for candidate in candidates:
-            try:
-                media_info = inspect_media(candidate)
-                streams = media_info.get("streams", [])
-                has_video = any(
-                    item.get("codec_type") == "video"
-                    and not item.get("disposition", {}).get("attached_pic", 0)
-                    for item in streams
-                )
-                if has_video:
-                    has_audio = any(item.get("codec_type") == "audio" for item in streams)
-                    video_candidates.append((candidate, has_audio, media_info))
-                else:
-                    probe_errors.append(f"{candidate.name}: keine Videospur")
-            except Exception as probe_exc:
-                probe_errors.append(f"{candidate.name}: {str(probe_exc)[:180]}")
-
-        if not video_candidates:
-            raise HTTPException(
-                422,
-                "yt-dlp hat den Download beendet, aber in den gemeldeten Dateien wurde keine Videospur gefunden. "
-                "Dateien: " + ("; ".join(probe_errors[:6]) or "keine prüfbaren Videodateien") +
-                ". Bitte die yt-dlp-Ausgabe im Terminal prüfen."
-            )
-
-        downloaded_video, _has_audio, _info = max(
-            video_candidates,
-            key=lambda item: (
-                item[1],
-                item[0].suffix.lower() == ".mp4",
-                item[0].stat().st_size,
-            ),
-        )
-        print(f"[ClipPilot] Verwende Videodatei: {downloaded_video}")
-        return process_source(downloaded_video, count, duration, model)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        message = str(exc)
-        lower_message = message.lower()
-        if "page needs to be reloaded" in lower_message or "javascript challenge" in lower_message:
-            explanation = (
-                "YouTube hat die aktuelle Player-/JavaScript-Prüfung abgewiesen. "
-                "Bitte ClipPilot mit Update_ClipPilot.command aktualisieren und neu starten. "
-                "Falls der Fehler bleibt, kann YouTube den Abruf dieses Videos oder der Verbindung vorübergehend blockieren."
-            )
-        elif "failed to resolve" in lower_message or "name or service not known" in lower_message or "nodename nor servname" in lower_message:
-            explanation = (
-                "Dein Mac konnte den YouTube-Videoserver (googlevideo.com) gerade nicht per DNS finden. "
-                "ClipPilot versucht Downloads jetzt öfter und bevorzugt IPv4. "
-                "Wenn der Fehler bleibt: WLAN kurz trennen und verbinden, VPN/Proxy testweise ausschalten "
-                "und denselben Link danach erneut versuchen."
-            )
-        elif "sign in to confirm" in lower_message or "age-restricted" in lower_message:
-            explanation = (
-                "YouTube verlangt eine Anmeldung oder Altersbestätigung. "
-                "ClipPilot kann diese Zugangsbeschränkung nicht umgehen. Bitte einen anderen öffentlich erreichbaren Link testen."
-            )
-        else:
-            explanation = (
-                "Der YouTube-Link konnte nicht verarbeitet werden. Prüfe, ob das Video öffentlich erreichbar ist. "
-                "Private, geschützte oder zugangsbeschränkte Videos werden nicht freigeschaltet."
-            )
-        raise HTTPException(
-            422,
-            f"{explanation} Technischer Hinweis: {message[:350]}",
-        ) from exc
-    finally:
-        for item in INBOX.glob(temporary_prefix.name + ".*"):
-            try:
-                item.unlink(missing_ok=True)
-            except OSError:
-                pass
+    raise HTTPException(
+        410,
+        "Der YouTube-Link-Download ist in ClipPilot 2.6 deaktiviert. "
+        "Verwende YouTube Trend Studio und die Originaldatei, die der Creator dir direkt bereitgestellt hat."
+    )
 
 
 # Kept for compatibility with older local builds. The new interface only uses YouTube links.
@@ -985,16 +864,10 @@ async def process_video(
     x_clippilot_token: Optional[str] = Header(None),
 ):
     auth(x_clippilot_token)
-    if not video.filename:
-        raise HTTPException(400, "Videodatei fehlt.")
-    source = INBOX / (secrets.token_hex(8) + "_" + safe_filename(video.filename))
-    try:
-        with source.open("wb") as target:
-            while chunk := await video.read(1024 * 1024):
-                target.write(chunk)
-        return process_source(source, count, duration, model)
-    finally:
-        source.unlink(missing_ok=True)
+    raise HTTPException(
+        410,
+        "Der alte Datei-Endpunkt ist deaktiviert. Verwende /api/manual/process mit Quellenlink und Rechtebestätigung."
+    )
 
 
 @app.get("/api/download/{file_path:path}")
@@ -1003,3 +876,451 @@ def download(file_path: str):
     if not str(target).startswith(str(OUT.resolve()) + os.sep) or not target.is_file():
         raise HTTPException(404, "Clip nicht gefunden.")
     return FileResponse(target, filename=target.name, media_type="video/mp4")
+
+
+# --- ClipPilot 2.4.7: persistent, rights-confirmed Auto processing ---
+AUTO_CONFIG_FILE = ROOT / "auto_config.json"
+AUTO_HISTORY_FILE = ROOT / "auto_history.jsonl"
+AUTO_DEFAULTS = {
+    "enabled": False,
+    "interval_seconds": 3600,
+    "clips_per_video": 2,
+    "clip_duration": 45,
+    "sources": [],
+    "source_index": 0,
+    "last_run": None,
+    "next_run": None,
+}
+AUTO_LOCK = asyncio.Lock()
+AUTO_TASK = None
+
+
+def read_auto_config():
+    try:
+        stored = json.loads(AUTO_CONFIG_FILE.read_text(encoding="utf-8"))
+        config = {**AUTO_DEFAULTS, **stored}
+        config["sources"] = config.get("sources", []) if isinstance(config.get("sources"), list) else []
+        return config
+    except Exception:
+        return dict(AUTO_DEFAULTS)
+
+
+def write_auto_config(config):
+    AUTO_CONFIG_FILE.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        AUTO_CONFIG_FILE.chmod(0o600)
+    except OSError:
+        pass
+
+
+def auto_log(entry):
+    entry["time"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    with AUTO_HISTORY_FILE.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+async def auto_cycle(force=False):
+    config = read_auto_config()
+    sources = config.get("sources", [])
+    if not sources:
+        auto_log({"event": "skipped", "reason": "Keine freigegebenen Quellen hinterlegt."})
+        return
+    async with AUTO_LOCK:
+        # Pick next unprocessed source URL; do not loop/repost the same source indefinitely.
+        idx = int(config.get("source_index", 0))
+        if idx >= len(sources):
+            auto_log({"event": "complete", "reason": "Alle eingetragenen Quellen wurden verarbeitet."})
+            config["enabled"] = False
+            config["next_run"] = None
+            write_auto_config(config)
+            return
+        source = sources[idx]
+        config["source_index"] = idx + 1
+        config["last_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() + int(config.get("interval_seconds", 3600))))
+        write_auto_config(config)
+        auto_log({"event": "started", "source_index": idx, "url": source.get("url")})
+        try:
+            # Uses the same tested manual processing pipeline, with a conservative sequential queue.
+            result = await asyncio.to_thread(
+                asyncio.run,
+                process_link(
+                    url=source["url"],
+                    count=int(config.get("clips_per_video", 2)),
+                    duration=int(config.get("clip_duration", 45)),
+                    model="small",
+                    x_clippilot_token=TOKEN,
+                ),
+            )
+            auto_log({"event": "finished", "source_index": idx, "url": source.get("url"), "result": result})
+        except Exception as exc:
+            auto_log({"event": "failed", "source_index": idx, "url": source.get("url"), "error": str(exc)[:600]})
+        finally:
+            # Re-read so a user toggle made during processing is not overwritten.
+            current = read_auto_config()
+            if current.get("enabled") and current.get("source_index", 0) < len(current.get("sources", [])):
+                current["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() + int(current.get("interval_seconds", 3600))))
+            else:
+                current["enabled"] = False
+                current["next_run"] = None
+            write_auto_config(current)
+
+
+async def auto_scheduler():
+    # 2.6 no longer automatically downloads arbitrary URLs. The old saved
+    # 2.4.7 configuration is explicitly paused during upgrade.
+    config = read_auto_config()
+    if config.get("enabled"):
+        config["enabled"] = False
+        config["next_run"] = None
+        write_auto_config(config)
+        auto_log({"event": "legacy_worker_paused", "reason": "ClipPilot 2.6 uses creator-supplied original media."})
+    while True:
+        await asyncio.sleep(30)
+
+
+@app.on_event("startup")
+async def start_auto_scheduler():
+    global AUTO_TASK
+    AUTO_TASK = asyncio.create_task(auto_scheduler())
+
+
+@app.on_event("shutdown")
+async def stop_auto_scheduler():
+    global AUTO_TASK
+    if AUTO_TASK:
+        AUTO_TASK.cancel()
+        try:
+            await AUTO_TASK
+        except asyncio.CancelledError:
+            pass
+
+
+@app.get("/api/auto/status")
+def auto_status(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    history = []
+    if AUTO_HISTORY_FILE.exists():
+        try:
+            history = [json.loads(line) for line in AUTO_HISTORY_FILE.read_text(encoding="utf-8").splitlines()[-30:]]
+        except Exception:
+            history = []
+    return {"version": "2.5.0-preview1", "config": config, "history": history, "upload_enabled": False,
+            "upload_note": "Upload automatique non configuré. Il faudra une intégration API officielle avec authentification et autorisation."}
+
+
+@app.post("/api/auto/config")
+async def auto_config_update(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    if payload.get("enabled") is True:
+        raise HTTPException(410, "Der alte URL-Autoworker ist in ClipPilot 2.6 deaktiviert. Verwende YouTube Trend Studio und Creator-Originaldateien.")
+    config = read_auto_config()
+    config["enabled"] = False
+    if "interval_seconds" in payload:
+        config["interval_seconds"] = max(3600, min(86400, int(payload["interval_seconds"])))
+    if "clips_per_video" in payload:
+        config["clips_per_video"] = max(1, min(5, int(payload["clips_per_video"])))
+    if "clip_duration" in payload:
+        config["clip_duration"] = max(30, min(70, int(payload["clip_duration"])))
+    if payload.get("reset_sources"):
+        config["source_index"] = 0
+    if config["enabled"] and not config["sources"]:
+        raise HTTPException(400, "Bitte zuerst mindestens eine freigegebene Quelle hinzufügen.")
+    if config["enabled"] and not config.get("next_run"):
+        config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    if not config["enabled"]:
+        config["next_run"] = None
+    write_auto_config(config)
+    return {"ok": True, "config": config}
+
+
+@app.post("/api/auto/source")
+async def auto_source_add(payload: dict, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    raise HTTPException(410, "YouTube-Link-Quellen sind in ClipPilot 2.6 für die automatische Verarbeitung deaktiviert. Nutze Creator-Originaldateien.")
+    if not payload.get("rights_confirmed"):
+        raise HTTPException(400, "Bestätige bitte, dass du die Rechte oder Erlaubnis zur Verarbeitung und Veröffentlichung dieser Quelle hast.")
+    url = validate_youtube_url(str(payload.get("url", "")))
+    config = read_auto_config()
+    if any(item.get("url") == url for item in config["sources"]):
+        raise HTTPException(409, "Diese Quelle ist bereits eingetragen.")
+    config["sources"].append({"url": url, "rights_confirmed": True, "added": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    write_auto_config(config)
+    return {"ok": True, "sources": config["sources"]}
+
+
+@app.delete("/api/auto/source/{source_index}")
+def auto_source_delete(source_index: int, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    config = read_auto_config()
+    if source_index < 0 or source_index >= len(config["sources"]):
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    config["sources"].pop(source_index)
+    config["source_index"] = min(config.get("source_index", 0), len(config["sources"]))
+    write_auto_config(config)
+    return {"ok": True, "sources": config["sources"]}
+
+
+@app.post("/api/auto/run-now")
+async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    raise HTTPException(410, "Der alte URL-Autoworker ist in ClipPilot 2.6 deaktiviert. Verwende YouTube Trend Studio und Creator-Originaldateien.")
+    config = read_auto_config()
+    if not config.get("sources"):
+        raise HTTPException(400, "Bitte zuerst eine freigegebene Quelle hinzufügen.")
+    if AUTO_LOCK.locked():
+        raise HTTPException(409, "ClipPilot verarbeitet bereits einen Auto-Job.")
+    # Run the next source immediately; reset to the first source after list completion.
+    config["enabled"] = True
+    if config.get("source_index", 0) >= len(config.get("sources", [])):
+        config["source_index"] = 0
+    config["next_run"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    write_auto_config(config)
+    return {"ok": True, "message": "Auto-Modus gestartet; der Worker verarbeitet die nächste Quelle."}
+
+
+# --- ClipPilot 2.6.1: Manual source link + creator-provided original file ---
+import hashlib
+from urllib.parse import urlsplit
+
+PUBLISH_QUEUE_FILE = ROOT / "publish_queue.json"
+MANUAL_MEDIA_STATE_FILE = ROOT / "manual_media_state.json"
+
+
+def _read_local_json(path: Path, default):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, type(default)) else default
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def _write_local_json(path: Path, value) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+
+
+def validate_reference_url(value: str) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        raise HTTPException(400, "Bitte den Twitch-VOD- oder YouTube-Video-Link als Quellenangabe eintragen.")
+    try:
+        parsed = urlsplit(raw)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(400, "Der Quellenlink ist ungültig.") from exc
+
+    allowed_hosts = {
+        "twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv",
+        "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+    }
+    if parsed.scheme != "https" or host not in allowed_hosts:
+        raise HTTPException(400, "Bitte einen direkten HTTPS-Link von Twitch oder YouTube eintragen.")
+    if parsed.username or parsed.password or port not in (None, 443):
+        raise HTTPException(400, "Dieser Quellenlink wird aus Sicherheitsgründen nicht unterstützt.")
+
+    # Keep a canonical video identifier so distinct videos from one channel
+    # are not mistaken for duplicates.
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
+        if parsed.path == "/watch":
+            from urllib.parse import parse_qs
+            video_id = (parse_qs(parsed.query).get("v") or [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+                raise HTTPException(400, "Bitte einen konkreten YouTube-Video-Link mit gültiger Video-ID einfügen.")
+            return "https://www.youtube.com/watch?v=" + video_id
+        if parsed.path.startswith("/shorts/"):
+            video_id = parsed.path.split("/")[2] if len(parsed.path.split("/")) > 2 else ""
+            if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+                raise HTTPException(400, "Ungültiger YouTube-Shorts-Link.")
+            return "https://www.youtube.com/shorts/" + video_id
+        raise HTTPException(400, "Bitte einen konkreten YouTube-Video-Link einfügen, keinen Kanal-Link.")
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/")[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+            raise HTTPException(400, "Ungültiger youtu.be-Video-Link.")
+        return "https://youtu.be/" + video_id
+
+    if host == "clips.twitch.tv":
+        slug = parsed.path.strip("/").split("/")[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{5,100}", slug):
+            raise HTTPException(400, "Bitte einen konkreten Twitch-Clip-Link einfügen.")
+        return "https://clips.twitch.tv/" + slug
+    match = re.fullmatch(r"/videos/(\d+)", parsed.path.rstrip("/"))
+    if not match:
+        raise HTTPException(400, "Bitte einen konkreten Twitch-VOD-Link wie twitch.tv/videos/123456 einfügen, keinen Kanal-Link.")
+    return "https://www.twitch.tv/videos/" + match.group(1)
+
+@app.get("/api/manual/status")
+def manual_status(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    processed = _read_local_json(MANUAL_MEDIA_STATE_FILE, [])
+    return {
+        "version": "2.6.1-preview1",
+        "api_key_required": False,
+        "queue": sorted(queue, key=lambda item: item.get("scheduled_epoch", 0)),
+        "processed_sources": len(processed),
+        "publish_interval_minutes": 30,
+        "automatic_upload_enabled": False,
+        "message": "Kein Google-/Twitch-API-Schlüssel nötig. Die Originaldatei muss vom Creator stammen oder über den offiziellen Video Producer bereitgestellt werden. TikTok-Upload bleibt manuell.",
+    }
+
+
+@app.post("/api/manual/process")
+async def process_manual_creator_media(
+    source_url: str = Form(...),
+    creator_name: str = Form(...),
+    video: UploadFile = File(...),
+    count: int = Form(5),
+    duration: int = Form(45),
+    rights_confirmed: bool = Form(False),
+    external_publish_confirmed: bool = Form(False),
+    x_clippilot_token: Optional[str] = Header(None),
+):
+    auth(x_clippilot_token)
+    if not rights_confirmed or not external_publish_confirmed:
+        raise HTTPException(
+            400,
+            "Bitte bestätige, dass der Creator das Schneiden und die externe Veröffentlichung dieser Datei erlaubt.",
+        )
+    source_reference = validate_reference_url(source_url)
+    creator_name = re.sub(r"\s+", " ", (creator_name or "").strip())[:100]
+    if not creator_name:
+        raise HTTPException(400, "Bitte den Namen des Streamers oder Creators eintragen.")
+    if not video.filename:
+        raise HTTPException(400, "Bitte die Originaldatei auswählen, die du vom Creator erhalten hast.")
+    suffix = Path(video.filename).suffix.lower()
+    if suffix not in {".mp4", ".mov", ".mkv", ".webm", ".m4v"}:
+        raise HTTPException(400, "Unterstützte Originaldateien: MP4, MOV, MKV, WEBM oder M4V.")
+
+    processed = _read_local_json(MANUAL_MEDIA_STATE_FILE, [])
+    if any(item.get("source_url") == source_reference for item in processed):
+        raise HTTPException(409, "Dieser Stream/dieses Video wurde bereits verarbeitet.")
+    source_path = INBOX / (secrets.token_hex(8) + "_" + safe_filename(video.filename))
+    digest = hashlib.sha256()
+    total_bytes = 0
+    try:
+        with source_path.open("wb") as target:
+            while chunk := await video.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if shutil.disk_usage(INBOX).free < 512 * 1024 * 1024:
+                    raise HTTPException(507, "Nicht genügend freier Speicherplatz auf dem Mac. Bitte Speicher freigeben.")
+                digest.update(chunk)
+                target.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(400, "Die ausgewählte Datei ist leer.")
+        source_hash = digest.hexdigest()
+        if any(item.get("sha256") == source_hash for item in processed):
+            raise HTTPException(409, "Diese Originaldatei wurde schon verarbeitet. ClipPilot erkennt doppelte Dateien.")
+
+        result = await asyncio.to_thread(
+            process_source,
+            source_path,
+            max(1, min(10, int(count))),
+            max(15, min(90, int(duration))),
+            "small",
+        )
+        clips = result.get("clips", [])
+        if not clips:
+            raise HTTPException(422, "ClipPilot hat keine verwendbaren Highlights gefunden.")
+
+        queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+        future_slots = [
+            float(item.get("scheduled_epoch", 0))
+            for item in queue
+            if item.get("status", "ready") == "ready"
+        ]
+        now = time.time()
+        next_slot = (int(now // 1800) + 1) * 1800
+        if future_slots:
+            next_slot = max(next_slot, max(future_slots) + 1800)
+
+        queued = []
+        for clip in clips:
+            scheduled_epoch = next_slot
+            next_slot += 1800
+            entry = {
+                "clip_id": secrets.token_hex(8),
+                "source_url": source_reference,
+                "creator_name": creator_name,
+                "title": clip.get("title", "Highlight"),
+                "name": clip.get("name", "Highlight"),
+                "file": clip.get("file"),
+                "duration": clip.get("duration"),
+                "start": clip.get("start"),
+                "end": clip.get("end"),
+                "quality_score": clip.get("quality_score"),
+                "sha256_source": source_hash,
+                "status": "ready",
+                "scheduled_epoch": scheduled_epoch,
+                "scheduled_at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(scheduled_epoch)),
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "manual_publish_required": True,
+            }
+            queue.append(entry)
+            queued.append(entry)
+        _write_local_json(PUBLISH_QUEUE_FILE, queue[-1000:])
+
+        processed.append({
+            "source_url": source_reference,
+            "creator_name": creator_name,
+            "sha256": source_hash,
+            "filename": safe_filename(video.filename),
+            "processed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "clip_ids": [item["clip_id"] for item in queued],
+        })
+        _write_local_json(MANUAL_MEDIA_STATE_FILE, processed)
+
+        return {
+            "ok": True,
+            "job": result.get("job"),
+            "created": len(clips),
+            "queued": queued,
+            "message": f"{len(clips)} Clip(s) erstellt. Die Warteschlange plant einen Clip alle 30 Minuten. TikTok-Veröffentlichung bitte manuell bestätigen.",
+        }
+    finally:
+        source_path.unlink(missing_ok=True)
+        await video.close()
+
+
+@app.get("/api/manual/queue")
+def manual_queue(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    return {
+        "queue": sorted(queue, key=lambda item: item.get("scheduled_epoch", 0)),
+        "interval_minutes": 30,
+        "automatic_upload_enabled": False,
+    }
+
+
+@app.post("/api/manual/queue/{clip_id}/mark-posted")
+def manual_queue_mark_posted(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    for item in queue:
+        if item.get("clip_id") == clip_id:
+            item["status"] = "posted_manual"
+            item["posted_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            _write_local_json(PUBLISH_QUEUE_FILE, queue)
+            return {"ok": True}
+    raise HTTPException(404, "Clip-Warteschlangen-Eintrag nicht gefunden.")
+
+
+@app.post("/api/manual/queue/{clip_id}/skip")
+def manual_queue_skip(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    for item in queue:
+        if item.get("clip_id") == clip_id:
+            item["status"] = "skipped"
+            _write_local_json(PUBLISH_QUEUE_FILE, queue)
+            return {"ok": True}
+    raise HTTPException(404, "Clip-Warteschlangen-Eintrag nicht gefunden.")
