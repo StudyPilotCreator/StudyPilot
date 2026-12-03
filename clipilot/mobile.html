@@ -27,26 +27,11 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
 <div class="pill">MOBILE CLIP STUDIO</div>
 <h1>Aus langen Videos<br><em>starke Clips.</em></h1>
 <p class="intro">YouTube-Link einfügen, Highlights auswählen lassen und fertige Shorts mit Untertiteln erhalten. Kein manuelles Herunterladen oder Hochladen der Originaldatei.</p>
-<section class="card">
-<b>Manueller YouTube-Link-Modus · deaktiviert in 2.6</b>
-<p class="helper">Der frühere automatische Videoabruf über YouTube-Links ist in dieser Version ausgeschaltet. Für ClipPilot 2.6 nutzt du den offiziellen Trend-Scanner und Originaldateien, die Creator dir direkt bereitstellen.</p>
-<label class="label" for="url">Alter YouTube-Link-Modus</label>
-<input id="url" class="input" type="url" placeholder="In Version 2.6 deaktiviert" autocomplete="url" autocapitalize="off" disabled>
-<p class="helper">Verarbeitung über diesen Link ist deaktiviert. Verwende stattdessen die Creator-Originaldatei im YouTube Trend Studio.</p>
-<div class="grid">
-<div class="field"><label for="count">Wie viele Clips?</label><select id="count" disabled><option value="1">1 Clip</option><option value="3" selected>3 Clips</option><option value="5">5 Clips</option></select></div>
-<div class="field"><label for="duration">Clip-Länge</label><select id="duration" disabled><option value="30">30 Sekunden</option><option value="45" selected>45 Sekunden</option><option value="60">60 Sekunden</option><option value="70">70 Sekunden</option></select></div>
-</div>
-<details id="setup"><summary>Einmalige Verbindung einrichten / Token ändern</summary>
-<input id="token" class="input" type="password" placeholder="Token aus dem Mac-Terminal" autocomplete="off" style="margin-top:12px">
-<p class="helper">Das Token wird nach erfolgreicher Prüfung in diesem Browser gespeichert. Für den API-Schlüssel und vertrauliche Einstellungen nutze das lokale Dashboard direkt auf deinem Mac.</p>
-<button id="save" class="secondary" type="button">Verbindung prüfen und speichern</button><button id="clear" class="secondary" type="button">Token löschen</button>
-</details>
-<button id="go" class="btn" disabled>In Version 2.6 deaktiviert</button>
-<div id="status" class="status">Nutze YouTube Trend Studio weiter unten.</div><div id="results"></div>
-</section>
+<section class="card" style="display:none"><b>Älterer Link-Modus</b><p class="helper">In ClipPilot 2.6.1 werden Stream-Links nur als Quellenangabe gespeichert. Die Originaldatei muss vom Creator bereitgestellt oder über den offiziellen Twitch-Videoproduzenten heruntergeladen werden.</p></section>
 
-<section class="card" id="auto-card">
+
+
+<section class="card" id="auto-card" style="display:none">
   <b>⚙ Legacy Auto · deaktiviert in 2.6</b>
   <p class="helper">Dieser ältere URL-Autoworker wurde in 2.6 deaktiviert. Verwende stattdessen YouTube Trend Studio und Originaldateien, die Creator dir direkt bereitstellen.</p>
   <label class="label" for="auto-source" style="margin-top:14px">Freigegebener YouTube-Video-Link</label>
@@ -71,7 +56,7 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
 </section>
 
 
-<section class="card" id="twitch-auto-card">
+<section class="card" id="twitch-auto-card" style="display:none">
   <b>🎮 Twitch Auto Studio · 2.5.0 Preview 1</b>
   <p class="helper">Überwacht deine freigegebenen Twitch-Kanäle alle zwei Stunden, erkennt Live-Status und neue öffentliche VODs und merkt sich jede VOD-ID, damit sie nicht doppelt in die Warteschlange kommt.</p>
   <div class="result">
@@ -114,7 +99,7 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
 </section>
 
 
-<section class="card" id="youtube-trend-studio">
+<section class="card" id="youtube-trend-studio" style="display:none">
   <b>📈 YouTube Trend Studio · 2.6 Preview</b>
   <p class="helper">Findet aktuell beliebte deutschsprachige Gaming-/Streamer-Videos aus dem offiziellen YouTube-DE-Gaming-Chart. Der Scanner prüft alle zwei Stunden. Trends sind Vorschläge, keine Garantie für Viralität.</p>
   <div class="result">
@@ -172,6 +157,38 @@ details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}summar
     <b>Export-Warteschlange · ein Clip alle 30 Minuten</b>
     <p class="helper">Die Clips werden zeitlich sortiert bereitgestellt. Du prüfst jeden Clip und veröffentlichst ihn anschließend selbst. Automatisches TikTok-Posting ist hier absichtlich nicht aktiviert.</p>
     <div id="publish-queue"></div>
+  </div>
+</section>
+
+<section class="card" id="manual-import-studio">
+  <b>🎬 Manual Clip Studio · 2.6.1</b>
+  <p class="helper">Kein Google-API-Schlüssel, kein Twitch-API-Schlüssel. Du trägst den Stream-/VOD-Link ein und wählst die Originalvideodatei, die der Creator dir bereitgestellt hat. ClipPilot analysiert und schneidet lokal auf deinem Mac.</p>
+  <label class="label" for="manual-source-url" style="margin-top:12px">Twitch- oder YouTube-Stream-/VOD-Link</label>
+  <input id="manual-source-url" class="input" type="url" placeholder="https://www.twitch.tv/videos/... oder YouTube-Link" autocomplete="url" autocapitalize="off">
+  <label class="label" for="manual-creator-name" style="margin-top:12px">Streamer / Creator</label>
+  <input id="manual-creator-name" class="input" type="text" placeholder="Name des Streamers">
+  <label class="label" for="manual-video-file" style="margin-top:12px">Originalvideodatei des Creators</label>
+  <input id="manual-video-file" class="input" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.mp4,.mov,.mkv,.webm,.m4v">
+  <p class="helper">Bei Twitch: Als eingetragener Editor kannst du mit dem Creator-Zugang die VOD-Datei im Video Producer über „Herunterladen“ speichern. Danach hier auswählen. Nur ein Link allein reicht nicht aus, damit ClipPilot die Datei legal und zuverlässig erhält.</p>
+  <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+    <input id="manual-rights" type="checkbox" style="margin-top:2px">
+    Der Creator hat mir erlaubt, diese Originaldatei zu schneiden und Clips daraus zu erstellen.
+  </label>
+  <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45">
+    <input id="manual-external-rights" type="checkbox" style="margin-top:2px">
+    Der Creator hat auch die Veröffentlichung der Clips auf TikTok erlaubt.
+  </label>
+  <div class="grid">
+    <div class="field"><label for="manual-clip-count">Anzahl Clips</label><select id="manual-clip-count"><option value="2">2 Clips</option><option value="3">3 Clips</option><option value="5" selected>5 Clips</option><option value="8">8 Clips</option><option value="10">10 Clips</option></select></div>
+    <div class="field"><label for="manual-clip-duration">Clip-Länge</label><select id="manual-clip-duration"><option value="30">30 Sek.</option><option value="45" selected>45 Sek.</option><option value="60">60 Sek.</option><option value="70">70 Sek.</option></select></div>
+  </div>
+  <button id="manual-process" class="btn" type="button">Stream analysieren und Clips erstellen</button>
+  <div id="manual-process-status" class="status">Bereit. Füge einen Stream-Link und die Originaldatei ein.</div>
+  <div class="result">
+    <b>Upload-Warteschlange · ein Clip alle 30 Minuten</b>
+    <p class="helper">ClipPilot erstellt und plant die Clips automatisch. Für die Veröffentlichung musst du den MP4-Clip öffnen und ihn selbst in TikTok hochladen.</p>
+    <div id="manual-publish-queue"></div>
+    <a href="https://www.tiktok.com/upload" target="_blank" rel="noopener noreferrer">TikTok Upload öffnen ↗</a>
   </div>
 </section>
 
@@ -342,7 +359,7 @@ $("twitch-scan").addEventListener("click",async()=>{
  catch(e){$("twitch-status").textContent=e.message}
  finally{$("twitch-scan").disabled=false}
 });
-if(!location.hostname.endsWith("github.io")){refreshTwitch();setInterval(refreshTwitch,20000)}
+
 
 
 async function youtubeApi(path,method="GET",body=null){
@@ -455,6 +472,69 @@ $("creator-process").addEventListener("click",async()=>{
  }catch(e){$("creator-process-status").textContent="Fehler: "+e.message}
  finally{$("creator-process").disabled=false}
 });
-if(!location.hostname.endsWith("github.io")){refreshYoutube();setInterval(refreshYoutube,30000)}
+
+
+
+async function manualApi(path,method="GET",body=null){
+ const token=getToken();
+ if(!token)throw new Error("Bitte zuerst das ClipPilot-Verbindungstoken speichern.");
+ const options={method,headers:{"X-ClipPilot-Token":token}};
+ if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+ const response=await fetch(API+path,options);
+ let data;try{data=await response.json()}catch{data={}}
+ if(!response.ok)throw new Error(data.detail||"ClipPilot-Fehler");
+ return data;
+}
+async function refreshManualQueue(){
+ const root=$("manual-publish-queue");
+ try{
+  const data=await manualApi("/api/manual/queue");
+  root.replaceChildren();
+  const items=data.queue||[];
+  if(!items.length){const empty=document.createElement("p");empty.className="helper";empty.textContent="Noch keine Clips in der Warteschlange.";root.append(empty);return}
+  items.slice().sort((a,b)=>a.scheduled_epoch-b.scheduled_epoch).forEach(entry=>{
+   const card=document.createElement("div");card.className="result";
+   const title=document.createElement("b");title.textContent=(entry.creator_name||"Creator")+" · "+(entry.title||entry.name||"Highlight");
+   const meta=document.createElement("small");meta.textContent="Geplant: "+new Date(entry.scheduled_epoch*1000).toLocaleString("de-DE")+" · "+entry.duration+" s · Qualitätssignal "+entry.quality_score+" · "+entry.status;
+   const source=document.createElement("small");source.textContent=entry.source_url||"";
+   const link=document.createElement("a");link.href=API+"/api/download/"+String(entry.file).split("/").map(encodeURIComponent).join("/");link.textContent="MP4 öffnen / speichern ↗";link.target="_blank";link.rel="noopener noreferrer";
+   card.append(title,meta,source,link);
+   if(entry.status==="ready"){
+    const posted=document.createElement("button");posted.className="secondary";posted.textContent="Nach TikTok-Upload abhaken";
+    posted.onclick=async()=>{try{await manualApi("/api/manual/queue/"+entry.clip_id+"/mark-posted","POST",{});await refreshManualQueue()}catch(e){$("manual-process-status").textContent=e.message}};
+    const skip=document.createElement("button");skip.className="secondary";skip.textContent="Überspringen";
+    skip.onclick=async()=>{try{await manualApi("/api/manual/queue/"+entry.clip_id+"/skip","POST",{});await refreshManualQueue()}catch(e){$("manual-process-status").textContent=e.message}};
+    card.append(posted,skip);
+   }
+   root.append(card);
+  });
+ }catch(e){root.textContent="Warteschlange: "+e.message}
+}
+$("manual-process").addEventListener("click",async()=>{
+ const sourceUrl=$("manual-source-url").value.trim();
+ const creatorName=$("manual-creator-name").value.trim();
+ const file=$("manual-video-file").files[0];
+ if(!sourceUrl){$("manual-process-status").textContent="Bitte zuerst den Twitch-/YouTube-VOD-Link eintragen.";return}
+ if(!creatorName){$("manual-process-status").textContent="Bitte den Streamer-/Creator-Namen eintragen.";return}
+ if(!file){$("manual-process-status").textContent="Bitte die vom Creator bereitgestellte Originalvideodatei auswählen.";return}
+ if(!$("manual-rights").checked||!$("manual-external-rights").checked){$("manual-process-status").textContent="Bitte beide Rechte bestätigen. Der Creator muss auch die externe Veröffentlichung erlauben.";return}
+ const form=new FormData();
+ form.append("source_url",sourceUrl);form.append("creator_name",creatorName);form.append("video",file);
+ form.append("count",$("manual-clip-count").value);form.append("duration",$("manual-clip-duration").value);
+ form.append("rights_confirmed","true");form.append("external_publish_confirmed","true");
+ $("manual-process").disabled=true;
+ $("manual-process-status").textContent="ClipPilot analysiert die Originaldatei lokal. Die Transkription kann je nach Länge einige Minuten dauern. Lass den Mac eingeschaltet.";
+ try{
+  const token=getToken();if(!token)throw new Error("Bitte zuerst das ClipPilot-Verbindungstoken speichern.");
+  const response=await fetch(API+"/api/manual/process",{method:"POST",headers:{"X-ClipPilot-Token":token},body:form});
+  let result;try{result=await response.json()}catch{result={}}
+  if(!response.ok)throw new Error(result.detail||"Verarbeitung fehlgeschlagen.");
+  $("manual-process-status").textContent=result.message||"Clips wurden erstellt.";
+  $("manual-video-file").value="";$("manual-rights").checked=false;$("manual-external-rights").checked=false;
+  await refreshManualQueue();
+ }catch(e){$("manual-process-status").textContent="Fehler: "+e.message}
+ finally{$("manual-process").disabled=false}
+});
+if(!location.hostname.endsWith("github.io")){refreshManualQueue();setInterval(refreshManualQueue,20000)}
 
 </script></body></html>
