@@ -1122,6 +1122,7 @@ def validate_reference_url(value: str) -> str:
         port = parsed.port
     except ValueError as exc:
         raise HTTPException(400, "Der Quellenlink ist ungültig.") from exc
+
     allowed_hosts = {
         "twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv",
         "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
@@ -1130,8 +1131,37 @@ def validate_reference_url(value: str) -> str:
         raise HTTPException(400, "Bitte einen direkten HTTPS-Link von Twitch oder YouTube eintragen.")
     if parsed.username or parsed.password or port not in (None, 443):
         raise HTTPException(400, "Dieser Quellenlink wird aus Sicherheitsgründen nicht unterstützt.")
-    return "https://" + host + parsed.path.rstrip("/")
 
+    # Keep a canonical video identifier so distinct videos from one channel
+    # are not mistaken for duplicates.
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
+        if parsed.path == "/watch":
+            from urllib.parse import parse_qs
+            video_id = (parse_qs(parsed.query).get("v") or [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+                raise HTTPException(400, "Bitte einen konkreten YouTube-Video-Link mit gültiger Video-ID einfügen.")
+            return "https://www.youtube.com/watch?v=" + video_id
+        if parsed.path.startswith("/shorts/"):
+            video_id = parsed.path.split("/")[2] if len(parsed.path.split("/")) > 2 else ""
+            if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+                raise HTTPException(400, "Ungültiger YouTube-Shorts-Link.")
+            return "https://www.youtube.com/shorts/" + video_id
+        raise HTTPException(400, "Bitte einen konkreten YouTube-Video-Link einfügen, keinen Kanal-Link.")
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/")[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", video_id):
+            raise HTTPException(400, "Ungültiger youtu.be-Video-Link.")
+        return "https://youtu.be/" + video_id
+
+    if host == "clips.twitch.tv":
+        slug = parsed.path.strip("/").split("/")[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{5,100}", slug):
+            raise HTTPException(400, "Bitte einen konkreten Twitch-Clip-Link einfügen.")
+        return "https://clips.twitch.tv/" + slug
+    match = re.fullmatch(r"/videos/(\d+)", parsed.path.rstrip("/"))
+    if not match:
+        raise HTTPException(400, "Bitte einen konkreten Twitch-VOD-Link wie twitch.tv/videos/123456 einfügen, keinen Kanal-Link.")
+    return "https://www.twitch.tv/videos/" + match.group(1)
 
 @app.get("/api/manual/status")
 def manual_status(x_clippilot_token: Optional[str] = Header(None)):
