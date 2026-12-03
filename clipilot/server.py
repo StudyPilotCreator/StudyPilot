@@ -141,7 +141,7 @@ def health(x_clippilot_token: Optional[str] = Header(None)):
     return {
         "ok": True,
         "service": "ClipPilot",
-        "version": "2.6.0-preview1",
+        "version": "2.6.1-preview1",
         "title_generation": "bilingual-transcript-aware",
         "transcription_model": "small",
         "subtitle_mode": "word-highlight",
@@ -1086,41 +1086,12 @@ async def auto_run_now(x_clippilot_token: Optional[str] = Header(None)):
     return {"ok": True, "message": "Auto-Modus gestartet; der Worker verarbeitet die nächste Quelle."}
 
 
-# --- ClipPilot 2.5: Twitch channel/VOD discovery ---
-from twitch_auto import create_router as create_twitch_router, scheduler_loop as twitch_scheduler_loop
+# --- ClipPilot 2.6.1: Manual source link + creator-provided original file ---
+import hashlib
+from urllib.parse import urlsplit
 
-app.include_router(create_twitch_router(auth))
-TWITCH_TASK = None
-
-
-@app.on_event("startup")
-async def start_twitch_auto_scheduler():
-    global TWITCH_TASK
-    TWITCH_TASK = asyncio.create_task(twitch_scheduler_loop())
-
-
-@app.on_event("shutdown")
-async def stop_twitch_auto_scheduler():
-    global TWITCH_TASK
-    if TWITCH_TASK:
-        TWITCH_TASK.cancel()
-        try:
-            await TWITCH_TASK
-        except asyncio.CancelledError:
-            pass
-
-
-# --- ClipPilot 2.6: YouTube trend metadata + creator-supplied media ---
-from youtube_trends import (
-    create_router as create_youtube_router,
-    scheduler_loop as youtube_scheduler_loop,
-    find_authorized_channel,
-)
-
-app.include_router(create_youtube_router(auth))
-YOUTUBE_TASK = None
-CREATOR_MEDIA_STATE_FILE = ROOT / "creator_media_state.json"
 PUBLISH_QUEUE_FILE = ROOT / "publish_queue.json"
+MANUAL_MEDIA_STATE_FILE = ROOT / "manual_media_state.json"
 
 
 def _read_local_json(path: Path, default):
@@ -1141,65 +1112,74 @@ def _write_local_json(path: Path, value) -> None:
         pass
 
 
-@app.on_event("startup")
-async def start_youtube_trend_scheduler():
-    global YOUTUBE_TASK
-    YOUTUBE_TASK = asyncio.create_task(youtube_scheduler_loop())
+def validate_reference_url(value: str) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        raise HTTPException(400, "Bitte den Twitch-VOD- oder YouTube-Video-Link als Quellenangabe eintragen.")
+    try:
+        parsed = urlsplit(raw)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(400, "Der Quellenlink ist ungültig.") from exc
+    allowed_hosts = {
+        "twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv",
+        "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+    }
+    if parsed.scheme != "https" or host not in allowed_hosts:
+        raise HTTPException(400, "Bitte einen direkten HTTPS-Link von Twitch oder YouTube eintragen.")
+    if parsed.username or parsed.password or port not in (None, 443):
+        raise HTTPException(400, "Dieser Quellenlink wird aus Sicherheitsgründen nicht unterstützt.")
+    return "https://" + host + parsed.path.rstrip("/")
 
 
-@app.on_event("shutdown")
-async def stop_youtube_trend_scheduler():
-    global YOUTUBE_TASK
-    if YOUTUBE_TASK:
-        YOUTUBE_TASK.cancel()
-        try:
-            await YOUTUBE_TASK
-        except asyncio.CancelledError:
-            pass
-
-
-@app.get("/api/publish-queue")
-def publish_queue_status(x_clippilot_token: Optional[str] = Header(None)):
+@app.get("/api/manual/status")
+def manual_status(x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
     queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    processed = _read_local_json(MANUAL_MEDIA_STATE_FILE, [])
     return {
+        "version": "2.6.1-preview1",
+        "api_key_required": False,
         "queue": sorted(queue, key=lambda item: item.get("scheduled_epoch", 0)),
-        "interval_minutes": 30,
+        "processed_sources": len(processed),
+        "publish_interval_minutes": 30,
         "automatic_upload_enabled": False,
-        "note": "Geplante Export-Warteschlange. Veröffentlichung erfolgt nach Prüfung manuell in TikTok.",
+        "message": "Kein Google-/Twitch-API-Schlüssel nötig. Die Originaldatei muss vom Creator stammen oder über den offiziellen Video Producer bereitgestellt werden. TikTok-Upload bleibt manuell.",
     }
 
 
-@app.post("/api/creator-media/process")
-async def process_creator_supplied_media(
-    channel_id: str = Form(...),
-    video_id: str = Form(...),
+@app.post("/api/manual/process")
+async def process_manual_creator_media(
+    source_url: str = Form(...),
+    creator_name: str = Form(...),
     video: UploadFile = File(...),
     count: int = Form(5),
     duration: int = Form(45),
     rights_confirmed: bool = Form(False),
+    external_publish_confirmed: bool = Form(False),
     x_clippilot_token: Optional[str] = Header(None),
 ):
     auth(x_clippilot_token)
-    if not rights_confirmed:
-        raise HTTPException(400, "Bitte bestätige, dass der Creator diese Originaldatei zur Bearbeitung und Veröffentlichung bereitgestellt hat.")
-    channel = find_authorized_channel(channel_id)
-    if not channel:
-        raise HTTPException(403, "Dieser Kanal ist nicht in ClipPilot als ausdrücklich freigegeben gespeichert.")
-    if not channel.get("rights_confirmed") or not channel.get("external_publish_confirmed"):
-        raise HTTPException(403, "Für diesen Kanal fehlt die ausdrückliche Erlaubnis zur externen Veröffentlichung.")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{6,32}", str(video_id or "")):
-        raise HTTPException(400, "Bitte eine gültige YouTube-Video-ID aus dem Trend-Kandidaten eingeben.")
+    if not rights_confirmed or not external_publish_confirmed:
+        raise HTTPException(
+            400,
+            "Bitte bestätige, dass der Creator das Schneiden und die externe Veröffentlichung dieser Datei erlaubt.",
+        )
+    source_reference = validate_reference_url(source_url)
+    creator_name = re.sub(r"\s+", " ", (creator_name or "").strip())[:100]
+    if not creator_name:
+        raise HTTPException(400, "Bitte den Namen des Streamers oder Creators eintragen.")
     if not video.filename:
-        raise HTTPException(400, "Bitte die Original-Videodatei des Creators auswählen.")
+        raise HTTPException(400, "Bitte die Originaldatei auswählen, die du vom Creator erhalten hast.")
     suffix = Path(video.filename).suffix.lower()
     if suffix not in {".mp4", ".mov", ".mkv", ".webm", ".m4v"}:
         raise HTTPException(400, "Unterstützte Originaldateien: MP4, MOV, MKV, WEBM oder M4V.")
 
-    processed = _read_local_json(CREATOR_MEDIA_STATE_FILE, [])
-    if any(item.get("video_id") == video_id for item in processed):
-        raise HTTPException(409, "Dieses Video wurde bereits verarbeitet. ClipPilot verhindert so doppelte Clip-Sets.")
-    source_path = INBOX / (secrets.token_hex(8) + safe_filename(video.filename))
+    processed = _read_local_json(MANUAL_MEDIA_STATE_FILE, [])
+    if any(item.get("source_url") == source_reference for item in processed):
+        raise HTTPException(409, "Dieser Stream/dieses Video wurde bereits verarbeitet.")
+    source_path = INBOX / (secrets.token_hex(8) + "_" + safe_filename(video.filename))
     digest = hashlib.sha256()
     total_bytes = 0
     try:
@@ -1207,14 +1187,14 @@ async def process_creator_supplied_media(
             while chunk := await video.read(1024 * 1024):
                 total_bytes += len(chunk)
                 if shutil.disk_usage(INBOX).free < 512 * 1024 * 1024:
-                    raise HTTPException(507, "Nicht genügend freier Speicherplatz auf dem Mac. Bitte Speicher freigeben und erneut versuchen.")
+                    raise HTTPException(507, "Nicht genügend freier Speicherplatz auf dem Mac. Bitte Speicher freigeben.")
                 digest.update(chunk)
                 target.write(chunk)
         if total_bytes == 0:
             raise HTTPException(400, "Die ausgewählte Datei ist leer.")
         source_hash = digest.hexdigest()
         if any(item.get("sha256") == source_hash for item in processed):
-            raise HTTPException(409, "Diese Originaldatei wurde bereits verarbeitet (identischer Datei-Fingerabdruck).")
+            raise HTTPException(409, "Diese Originaldatei wurde schon verarbeitet. ClipPilot erkennt doppelte Dateien.")
 
         result = await asyncio.to_thread(
             process_source,
@@ -1225,29 +1205,27 @@ async def process_creator_supplied_media(
         )
         clips = result.get("clips", [])
         if not clips:
-            raise HTTPException(422, "ClipPilot hat in der Originaldatei keine verwendbaren Clips gefunden.")
+            raise HTTPException(422, "ClipPilot hat keine verwendbaren Highlights gefunden.")
 
-        now = time.time()
         queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
         future_slots = [
             float(item.get("scheduled_epoch", 0))
             for item in queue
             if item.get("status", "ready") == "ready"
         ]
+        now = time.time()
         next_slot = (int(now // 1800) + 1) * 1800
         if future_slots:
             next_slot = max(next_slot, max(future_slots) + 1800)
 
         queued = []
         for clip in clips:
-            clip_id = secrets.token_hex(8)
             scheduled_epoch = next_slot
             next_slot += 1800
             entry = {
-                "clip_id": clip_id,
-                "video_id": video_id,
-                "channel_id": channel_id,
-                "channel_title": channel.get("channel_title", channel_id),
+                "clip_id": secrets.token_hex(8),
+                "source_url": source_reference,
+                "creator_name": creator_name,
                 "title": clip.get("title", "Highlight"),
                 "name": clip.get("name", "Highlight"),
                 "file": clip.get("file"),
@@ -1264,38 +1242,43 @@ async def process_creator_supplied_media(
             }
             queue.append(entry)
             queued.append(entry)
-        _write_local_json(PUBLISH_QUEUE_FILE, queue[-500:])
+        _write_local_json(PUBLISH_QUEUE_FILE, queue[-1000:])
+
         processed.append({
-            "video_id": video_id,
-            "channel_id": channel_id,
+            "source_url": source_reference,
+            "creator_name": creator_name,
             "sha256": source_hash,
             "filename": safe_filename(video.filename),
             "processed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "clip_ids": [item["clip_id"] for item in queued],
         })
-        _write_local_json(CREATOR_MEDIA_STATE_FILE, processed)
-
-        state_path = ROOT / "youtube_trends_state.json"
-        state = _read_local_json(state_path, {})
-        for candidate in state.get("candidates", []):
-            if candidate.get("video_id") == video_id:
-                candidate["status"] = "processed"
-        _write_local_json(state_path, state)
+        _write_local_json(MANUAL_MEDIA_STATE_FILE, processed)
 
         return {
             "ok": True,
             "job": result.get("job"),
             "created": len(clips),
             "queued": queued,
-            "message": f"{len(clips)} Clip(s) erstellt. Die Warteschlange plant je einen Clip alle 30 Minuten; TikTok-Veröffentlichung bleibt manuell.",
+            "message": f"{len(clips)} Clip(s) erstellt. Die Warteschlange plant einen Clip alle 30 Minuten. TikTok-Veröffentlichung bitte manuell bestätigen.",
         }
     finally:
         source_path.unlink(missing_ok=True)
         await video.close()
 
 
-@app.post("/api/publish-queue/{clip_id}/mark-posted")
-def publish_queue_mark_posted(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
+@app.get("/api/manual/queue")
+def manual_queue(x_clippilot_token: Optional[str] = Header(None)):
+    auth(x_clippilot_token)
+    queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
+    return {
+        "queue": sorted(queue, key=lambda item: item.get("scheduled_epoch", 0)),
+        "interval_minutes": 30,
+        "automatic_upload_enabled": False,
+    }
+
+
+@app.post("/api/manual/queue/{clip_id}/mark-posted")
+def manual_queue_mark_posted(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
     queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
     for item in queue:
@@ -1303,12 +1286,12 @@ def publish_queue_mark_posted(clip_id: str, x_clippilot_token: Optional[str] = H
             item["status"] = "posted_manual"
             item["posted_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
             _write_local_json(PUBLISH_QUEUE_FILE, queue)
-            return {"ok": True, "item": item}
+            return {"ok": True}
     raise HTTPException(404, "Clip-Warteschlangen-Eintrag nicht gefunden.")
 
 
-@app.post("/api/publish-queue/{clip_id}/skip")
-def publish_queue_skip(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
+@app.post("/api/manual/queue/{clip_id}/skip")
+def manual_queue_skip(clip_id: str, x_clippilot_token: Optional[str] = Header(None)):
     auth(x_clippilot_token)
     queue = _read_local_json(PUBLISH_QUEUE_FILE, [])
     for item in queue:
